@@ -342,7 +342,7 @@ public function changePassword(Request $request, User $user)
                 'stats' => [
                     'trades_count' => $user->trades->count(),
                     'bets_count' => $user->bets->count(),
-                    'purchases_count' => $user->purchases->count(),
+                    'purchases_count' => $user->purchases->where('status', '!=', 'cancelled')->count(),
                     'account_age_days' => $user->created_at->diffInDays(now()),
                 ]
             ]);

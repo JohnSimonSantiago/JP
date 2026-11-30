@@ -1272,6 +1272,10 @@ export default {
             return false;
         },
 
+        onCoinsChanged(event) {
+            this.user.cash = event.detail;
+        },
+
         async checkAuth() {
             try {
                 if (!this.setupAxiosToken()) {
@@ -1574,6 +1578,8 @@ export default {
     },
 
     async mounted() {
+        // Pages that change the wallet (order / cancel order) send the new balance here
+        window.addEventListener("coins-changed", this.onCoinsChanged);
         await this.checkAuth();
         document.addEventListener("click", this.handleClickOutside);
     },
@@ -1581,6 +1587,7 @@ export default {
     beforeUnmount() {
         this.stopNotificationPolling();
         document.removeEventListener("click", this.handleClickOutside);
+        window.removeEventListener("coins-changed", this.onCoinsChanged);
     },
 };
 </script>

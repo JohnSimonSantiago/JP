@@ -85,18 +85,11 @@ class ShopItemController extends Controller
             // Notify shop owner
             $item->load('shop.owner');
             $shopOwner = $item->shop->owner ?? null;
-            \Log::info('Push notification attempt', [
-                'shop_owner_id' => $shopOwner?->id,
-                'token' => $shopOwner?->push_token,
-            ]);
-            if ($shopOwner && $shopOwner->push_token) {
-                $result = PushNotificationService::send(
-                    $shopOwner->push_token,
-                    'New Order Received',
-                    $user->name . ' placed an order for ' . $item->name . '.'
-                );
-                \Log::info('Push notification result', ['result' => $result]);
-            }
+            $this->notifyQuietly(
+                $shopOwner,
+                'New Order Received',
+                $user->name . ' placed an order for ' . $item->name . '.'
+            );
 
             $user->refresh();
             $newBalance = $user->{$balanceField};
@@ -563,7 +556,7 @@ class ShopItemController extends Controller
     }
 
     // Full order history for a shop (owner or admin), newest first, 20 per page.
-    //   ?status=all (default) | pending | completed (approved) | rejected  &page=
+    //   ?status=all (default) | pending | completed (approved) | rejected | cancelled  &page=
     // Also returns how many orders each status has, for the filter chips.
     public function orderHistory(Request $request, Shop $shop)
     {
@@ -571,7 +564,7 @@ class ShopItemController extends Controller
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
         }
 
-        $request->validate(['status' => 'nullable|in:all,pending,completed,rejected']);
+        $request->validate(['status' => 'nullable|in:all,pending,completed,rejected,cancelled']);
         $status = $request->query('status', 'all');
 
         $query = $shop->purchases()
@@ -601,6 +594,7 @@ class ShopItemController extends Controller
                 'pending'   => (int) ($counts['pending'] ?? 0),
                 'completed' => (int) ($counts['completed'] ?? 0),
                 'rejected'  => (int) ($counts['rejected'] ?? 0),
+                'cancelled' => (int) ($counts['cancelled'] ?? 0),
             ],
         ]);
     }
@@ -650,14 +644,13 @@ class ShopItemController extends Controller
                 ], 403);
             }
 
-            if ($purchase->status !== 'pending') {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'This purchase has already been processed'
-                ], 400);
-            }
+            // Lock the order and re-check: the buyer may be cancelling at the same moment
+            $blocked = DB::transaction(function () use (&$purchase) {
+                $purchase = Purchase::lockForUpdate()->findOrFail($purchase->id);
+                if ($purchase->status !== 'pending') {
+                    return $this->alreadyProcessedMessage($purchase);
+                }
 
-            DB::transaction(function () use ($purchase) {
                 $shopItem = $purchase->shopItem;
 
                 if ($shopItem->stock !== null) {
@@ -670,10 +663,16 @@ class ShopItemController extends Controller
                 $purchase->update(['status' => 'completed']);
 
                 \App\Http\Controllers\LoyaltyCardController::updateLoyaltyOnPurchaseApproval($purchase);
+
+                return null;
             });
 
-            PushNotificationService::send(
-                $purchase->user->push_token,
+            if ($blocked) {
+                return response()->json(['success' => false, 'message' => $blocked], 400);
+            }
+
+            $this->notifyQuietly(
+                $purchase->user,
                 'Order Approved ✅',
                 'Your order has been approved! Head to the shop to claim it.'
             );
@@ -706,14 +705,13 @@ class ShopItemController extends Controller
                 ], 403);
             }
 
-            if ($purchase->status !== 'pending') {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'This purchase has already been processed'
-                ], 400);
-            }
+            // Lock the order and re-check, so it can't be refunded twice
+            $blocked = DB::transaction(function () use (&$purchase, $request) {
+                $purchase = Purchase::lockForUpdate()->findOrFail($purchase->id);
+                if ($purchase->status !== 'pending') {
+                    return $this->alreadyProcessedMessage($purchase);
+                }
 
-            DB::transaction(function () use ($purchase, $request) {
                 $customer = $purchase->user;
                 $refundAmount = $purchase->price_paid * $purchase->quantity;
 
@@ -729,20 +727,23 @@ class ShopItemController extends Controller
                 }
 
                 $purchase->update($updateData);
+
+                return null;
             });
+
+            if ($blocked) {
+                return response()->json(['success' => false, 'message' => $blocked], 400);
+            }
 
             // Wallet ("Coins") refunds say how many Coins came back; points refunds keep the old text
             $refundText = 'Your order was rejected and your payment has been refunded.';
             if ($purchase->currency_type === 'cash') {
-                $refunded = $purchase->price_paid * $purchase->quantity;
-                $refundedText = fmod((float) $refunded, 1.0) == 0.0
-                    ? number_format($refunded)
-                    : number_format($refunded, 2);
+                $refundedText = $this->coinsText($purchase->price_paid * $purchase->quantity);
                 $refundText = "Your order was rejected and your {$refundedText} Coins have been refunded.";
             }
 
-            PushNotificationService::send(
-                $purchase->user->push_token,
+            $this->notifyQuietly(
+                $purchase->user,
                 'Order Rejected',
                 $refundText
             );
@@ -757,6 +758,91 @@ class ShopItemController extends Controller
                 'success' => false,
                 'message' => 'Failed to reject purchase: ' . $e->getMessage()
             ], 500);
+        }
+    }
+
+    // The buyer cancels their own Coins order while it's still pending.
+    // Stock is untouched on purpose: it only drops when the shop approves.
+    public function cancelPurchase($purchaseId)
+    {
+        $user = Auth::user();
+
+        try {
+            $result = DB::transaction(function () use ($purchaseId, $user) {
+                $purchase = Purchase::forUser($user->id)->lockForUpdate()->find($purchaseId);
+
+                if (!$purchase) {
+                    return ['error' => 'Order not found.', 'code' => 404];
+                }
+                if (!$purchase->isCoinsShopOrder()) {
+                    return ['error' => "This order can't be cancelled here.", 'code' => 400];
+                }
+                if (!$purchase->canBeCancelled()) {
+                    return ['error' => [
+                        'cancelled' => 'This order is already cancelled.',
+                        'rejected'  => 'This order was already rejected and refunded.',
+                    ][$purchase->status] ?? "This order is already being prepared and can't be cancelled.", 'code' => 400];
+                }
+
+                // Exactly what purchase() deducted: frozen per-unit price (after discounts) x quantity
+                $refund = round($purchase->price_paid * $purchase->quantity, 2);
+                \App\Models\User::whereKey($user->id)->increment('cash', $refund);
+
+                $purchase->update(['status' => 'cancelled', 'cancelled_at' => now()]);
+
+                return ['purchase' => $purchase, 'refund' => $refund];
+            });
+        } catch (\Exception $e) {
+            \Log::error('Cancel order failed', ['purchase_id' => $purchaseId, 'error' => $e->getMessage()]);
+
+            return response()->json(['success' => false, 'message' => "Couldn't cancel the order. Please try again."], 500);
+        }
+
+        if (isset($result['error'])) {
+            return response()->json(['success' => false, 'message' => $result['error']], $result['code']);
+        }
+
+        $purchase = $result['purchase']->load(['shopItem:id,name', 'shop.owner']);
+        $this->notifyQuietly(
+            $purchase->shop?->owner,
+            'Order Cancelled',
+            $user->name . ' cancelled their order for ' . ($purchase->shopItem?->name ?? 'an item') . '.'
+        );
+
+        return response()->json([
+            'success'        => true,
+            'message'        => 'Order cancelled. Your ' . $this->coinsText($result['refund']) . ' Coins have been refunded.',
+            'refunded'       => $result['refund'],
+            'new_balance'    => $user->fresh()->cash,
+            'status'         => 'cancelled',
+            'cancelled_at'   => $purchase->cancelled_at,
+        ]);
+    }
+
+    private function alreadyProcessedMessage(Purchase $purchase): string
+    {
+        return $purchase->status === 'cancelled'
+            ? 'The customer already cancelled this order.'
+            : 'This purchase has already been processed';
+    }
+
+    // "1,250" or "78.30"
+    private function coinsText($amount): string
+    {
+        return fmod((float) $amount, 1.0) == 0.0 ? number_format($amount) : number_format($amount, 2);
+    }
+
+    // The order is already saved by now: a failed push must not look like a failed order
+    private function notifyQuietly($user, string $title, string $body): void
+    {
+        if (!$user?->push_token) {
+            return;
+        }
+
+        try {
+            PushNotificationService::send($user->push_token, $title, $body);
+        } catch (\Throwable $e) {
+            \Log::warning('Push notification failed', ['user_id' => $user->id, 'error' => $e->getMessage()]);
         }
     }
 

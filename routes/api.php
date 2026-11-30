@@ -171,6 +171,7 @@ Route::middleware('auth:sanctum')->group(function () {
     
     // User Purchase History
     Route::get('/my-purchases', [ShopItemController::class, 'getPurchases']);
+    Route::post('/my-purchases/{purchase}/cancel', [ShopItemController::class, 'cancelPurchase'])->whereNumber('purchase'); // own pending Coins order
     
     // Admin-only gallery routes
     Route::prefix('gallery')->group(function () {

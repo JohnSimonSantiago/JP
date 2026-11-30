@@ -311,7 +311,7 @@
                                             )
                                         }}
                                         <span
-                                            v-if="order.shop_claim_amount > 0 && order.status !== 'rejected'"
+                                            v-if="order.shop_claim_amount > 0 && !['rejected', 'cancelled'].includes(order.status)"
                                             class="text-purple-700 font-medium"
                                         >
                                             • You earn ₱{{
@@ -337,7 +337,9 @@
                                             ? 'bg-green-100 text-green-800'
                                             : order.status === 'rejected'
                                               ? 'bg-red-100 text-red-800'
-                                              : 'bg-yellow-100 text-yellow-800',
+                                              : order.status === 'cancelled'
+                                                ? 'bg-gray-200 text-gray-700'
+                                                : 'bg-yellow-100 text-yellow-800',
                                     ]"
                                 >
                                     {{ order.status }}
@@ -570,11 +572,12 @@ export default {
             historyStatus: "all",
             historyPage: 1,
             historyLastPage: 1,
-            historyCounts: { all: 0, completed: 0, rejected: 0, pending: 0 },
+            historyCounts: { all: 0, completed: 0, rejected: 0, cancelled: 0, pending: 0 },
             historyFilters: [
                 { key: "all", label: "All" },
                 { key: "completed", label: "Completed" },
                 { key: "rejected", label: "Rejected" },
+                { key: "cancelled", label: "Cancelled" },
                 { key: "pending", label: "Pending" },
             ],
             loadingHistory: false,
@@ -663,8 +666,11 @@ export default {
                 this.$toast?.add({
                     severity: "error",
                     summary: "Error",
-                    detail: "Failed to approve order",
+                    detail: error.response?.data?.message || "Failed to approve order",
+                    life: 5000,
                 });
+                // e.g. the customer just cancelled it: take it off the pending list
+                if (error.response?.status === 400) this.$emit("orders-changed");
             }
         },
 
@@ -687,8 +693,10 @@ export default {
                 this.$toast?.add({
                     severity: "error",
                     summary: "Error",
-                    detail: "Failed to reject order",
+                    detail: error.response?.data?.message || "Failed to reject order",
+                    life: 5000,
                 });
+                if (error.response?.status === 400) this.$emit("orders-changed");
             }
         },
 

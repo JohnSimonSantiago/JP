@@ -456,6 +456,7 @@
                             <option value="pending">Pending</option>
                             <option value="completed">Approved</option>
                             <option value="rejected">Rejected</option>
+                            <option value="cancelled">Cancelled</option>
                         </select>
 
                         <div
@@ -526,6 +527,18 @@
                                         }}
                                     </span>
                                 </div>
+                                <button
+                                    v-if="
+                                        purchase.status === 'pending' &&
+                                        purchase.currency_type === 'cash' &&
+                                        purchase.customer_type === 'user' &&
+                                        purchase.payment_method === 'balance'
+                                    "
+                                    @click="orderToCancel = purchase"
+                                    class="mt-3 w-full sm:w-auto px-4 py-2 border border-red-300 text-red-600 hover:bg-red-50 rounded-lg text-sm font-medium transition-colors"
+                                >
+                                    Cancel Order
+                                </button>
                             </div>
                         </div>
 
@@ -803,6 +816,48 @@
             </div>
         </div>
 
+        <!-- Cancel Order popup -->
+        <div
+            v-if="orderToCancel"
+            class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+            @click.self="closeCancelOrder"
+        >
+            <div class="bg-white rounded-2xl w-full max-w-sm p-6">
+                <h3 class="text-lg font-bold text-gray-800 mb-2">
+                    Cancel this order?
+                </h3>
+                <p class="text-sm text-gray-600">
+                    {{ orderToCancel.shop_item?.name }} ×
+                    {{ orderToCancel.quantity }}
+                </p>
+                <p class="text-sm text-gray-600 mb-5">
+                    Your
+                    <CoinAmount
+                        :value="
+                            orderToCancel.price_paid * orderToCancel.quantity
+                        "
+                    />
+                    will be refunded.
+                </p>
+                <div class="flex gap-2">
+                    <button
+                        @click="closeCancelOrder"
+                        :disabled="cancellingOrder"
+                        class="flex-1 px-4 py-2.5 border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-xl text-sm font-medium disabled:opacity-50"
+                    >
+                        Keep Order
+                    </button>
+                    <button
+                        @click="confirmCancelOrder"
+                        :disabled="cancellingOrder"
+                        class="flex-1 px-4 py-2.5 bg-red-500 hover:bg-red-600 text-white rounded-xl text-sm font-medium disabled:opacity-50"
+                    >
+                        {{ cancellingOrder ? "Cancelling..." : "Cancel Order" }}
+                    </button>
+                </div>
+            </div>
+        </div>
+
         <!-- Review Bottom Sheet -->
         <div
             v-if="showReviewDialog"
@@ -927,6 +982,10 @@ export default {
             processingPurchase: false,
             purchasingItem: null,
             purchaseQuantity: 1,
+
+            // Cancel order popup
+            orderToCancel: null,
+            cancellingOrder: false,
 
             // Review dialog
             showReviewDialog: false,
@@ -1138,7 +1197,7 @@ export default {
                         detail: response.data.message,
                     });
 
-                    this.currentUser.cash = response.data.new_balance;
+                    this.setCoins(response.data.new_balance);
                     this.cancelPurchase();
 
                     await Promise.all([
@@ -1156,6 +1215,63 @@ export default {
                 });
             } finally {
                 this.processingPurchase = false;
+            }
+        },
+
+        // This page and the menu each keep a copy of the balance
+        setCoins(balance) {
+            this.currentUser.cash = balance;
+            window.dispatchEvent(
+                new CustomEvent("coins-changed", { detail: balance }),
+            );
+        },
+
+        closeCancelOrder() {
+            if (!this.cancellingOrder) this.orderToCancel = null;
+        },
+
+        async confirmCancelOrder() {
+            const order = this.orderToCancel;
+            if (!order || this.cancellingOrder) return;
+
+            this.cancellingOrder = true;
+            try {
+                const { data } = await axios.post(
+                    `/api/my-purchases/${order.id}/cancel`,
+                );
+                order.status = data.status;
+                order.cancelled_at = data.cancelled_at;
+                this.setCoins(data.new_balance);
+                this.pendingPurchasesCount = Math.max(
+                    0,
+                    this.pendingPurchasesCount - 1,
+                );
+                // On the "Pending" filter it no longer belongs in the list
+                if (this.purchaseFilters.status === "pending") {
+                    this.purchases.data = this.purchases.data.filter(
+                        (p) => p.id !== order.id,
+                    );
+                }
+                this.$toast?.add({
+                    severity: "success",
+                    summary: "Order Cancelled",
+                    detail: data.message,
+                    life: 5000,
+                });
+            } catch (error) {
+                this.$toast?.add({
+                    severity: "error",
+                    summary: "Can't Cancel",
+                    detail:
+                        error.response?.data?.message ||
+                        "Couldn't cancel the order. Please try again.",
+                    life: 5000,
+                });
+                // The order probably changed (e.g. just approved): show its real status
+                this.fetchPurchases(this.purchases.current_page || 1);
+            } finally {
+                this.cancellingOrder = false;
+                this.orderToCancel = null;
             }
         },
 
@@ -1288,6 +1404,8 @@ export default {
                     return "border-green-400";
                 case "rejected":
                     return "border-red-400";
+                case "cancelled":
+                    return "border-gray-400";
                 default:
                     return "border-gray-400";
             }
@@ -1301,6 +1419,8 @@ export default {
                     return "bg-green-100 text-green-800";
                 case "rejected":
                     return "bg-red-100 text-red-800";
+                case "cancelled":
+                    return "bg-gray-200 text-gray-700";
                 default:
                     return "bg-gray-100 text-gray-800";
             }

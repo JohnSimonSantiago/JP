@@ -18,6 +18,7 @@ class Purchase extends Model
         'quantity',
         'status',
         'rejection_reason',
+        'cancelled_at',
         'customer_type',
         'walk_in_name',
         'payment_method',
@@ -41,6 +42,7 @@ class Purchase extends Model
         'admin_discount_amount' => 'integer',
         'store_discount_amount' => 'integer',
         'shop_claim_amount' => 'decimal:2',
+        'cancelled_at' => 'datetime',
     ];
 
     /**
@@ -94,6 +96,11 @@ class Purchase extends Model
         return $query->where('status', 'rejected');
     }
 
+    public function scopeCancelled($query)
+    {
+        return $query->where('status', 'cancelled');
+    }
+
     public function scopePaidWithPoints($query)
     {
         return $query->where('currency_type', 'points');
@@ -110,6 +117,26 @@ class Purchase extends Model
     public function getTotalAmountAttribute()
     {
         return $this->price_paid * $this->quantity;
+    }
+
+    /**
+     * A member's own Coins shop order (not walk-in, not cash, not the Point Shop)
+     */
+    public function isCoinsShopOrder(): bool
+    {
+        return $this->shop_id !== null
+            && $this->user_id !== null
+            && $this->customer_type === 'user'
+            && $this->payment_method === 'balance'
+            && $this->currency_type === 'cash';
+    }
+
+    /**
+     * The buyer may cancel only while the shop hasn't approved it yet
+     */
+    public function canBeCancelled(): bool
+    {
+        return $this->status === 'pending' && $this->isCoinsShopOrder();
     }
 
     /**

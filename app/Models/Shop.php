@@ -164,10 +164,11 @@ class Shop extends Model
         return [
             'total_items' => $this->items()->count(),
             'active_items' => $this->activeItems()->count(),
-            'total_orders' => $this->purchases()->count(),
+            'total_orders' => $this->purchases()->where('status', '!=', 'cancelled')->count(),
             'pending_orders' => $this->purchases()->where('status', 'pending')->count(),
             'completed_orders' => $this->purchases()->where('status', 'completed')->count(),
             'rejected_orders' => $this->purchases()->where('status', 'rejected')->count(),
+            'cancelled_orders' => $this->purchases()->where('status', 'cancelled')->count(),
 'total_revenue' => $this->purchases()->where('status', 'completed')->selectRaw('SUM(price_paid * quantity) as total')->value('total') ?? 0,
             'followers_count' => $this->followers()->count(),
             'reviews_count' => $this->reviews()->count(),
