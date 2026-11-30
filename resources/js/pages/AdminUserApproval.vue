@@ -146,7 +146,7 @@
                     <input
                         v-model="searchQuery"
                         type="text"
-                        placeholder="Search by name or email..."
+                        placeholder="Search by username, full name or email..."
                         class="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-4 py-2 text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-400"
                     />
                     <i
@@ -263,6 +263,12 @@
                                                 class="text-sm font-medium text-gray-900 dark:text-white"
                                             >
                                                 {{ user.name }}
+                                            </div>
+                                            <div
+                                                v-if="user.full_name"
+                                                class="text-xs text-gray-700 dark:text-gray-300"
+                                            >
+                                                {{ user.full_name }}
                                             </div>
                                             <div
                                                 class="text-sm text-gray-500 dark:text-gray-400"
@@ -597,13 +603,16 @@ export default {
                 }
             });
 
-            const q = this.searchQuery.trim().toLowerCase();
-            if (q) {
-                result = result.filter(
-                    (user) =>
-                        user.name?.toLowerCase().includes(q) ||
-                        user.email?.toLowerCase().includes(q),
-                );
+            // Every typed word must match, in any order ("cruz juan" finds "Juan Dela Cruz")
+            const words = this.searchQuery.trim().toLowerCase().split(/\s+/);
+            if (words[0]) {
+                result = result.filter((user) => {
+                    const text = [user.name, user.full_name, user.email]
+                        .filter(Boolean)
+                        .join(" ")
+                        .toLowerCase();
+                    return words.every((word) => text.includes(word));
+                });
             }
 
             if (this.sortAlphabetical) {
