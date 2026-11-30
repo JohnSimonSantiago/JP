@@ -1,26 +1,26 @@
 <template>
-    <section class="flex bg-gray-50 dark:bg-gray-900">
+    <section class="flex min-h-[100dvh] bg-gray-50 dark:bg-gray-900">
         <div
-            class="flex flex-col items-center justify-center px-6 py-8 mx-auto min-h-screen"
+            class="flex flex-col items-center justify-center w-full sm:max-w-lg px-4 py-2 sm:px-6 sm:py-8 mx-auto"
         >
             <!-- Enhanced Logo Section -->
-            <div class="flex flex-col items-center mb-8">
+            <div class="flex flex-col items-center mb-3 sm:mb-8">
                 <div
-                    class="flex items-center justify-center w-28 h-28 mb-4 bg-blue-100 dark:bg-blue-900 rounded-full"
+                    class="flex items-center justify-center w-24 h-24 mb-1 sm:w-32 sm:h-32 sm:mb-4 bg-blue-100 dark:bg-blue-900 rounded-full"
                 >
                     <img
                         src="../../../public/MainIcon.png"
                         alt="JP Logo"
-                        class="w-20 h-20 rounded-full"
+                        class="w-20 h-20 sm:w-24 sm:h-24 rounded-full"
                     />
                 </div>
                 <h1
-                    class="text-3xl font-bold text-gray-900 dark:text-white text-center"
+                    class="text-xl sm:text-3xl whitespace-nowrap font-bold text-gray-900 dark:text-white text-center"
                 >
                     Welcome to Level Lounge
                 </h1>
                 <p
-                    class="text-sm text-gray-600 dark:text-gray-400 mt-2 text-center"
+                    class="hidden sm:block text-sm text-gray-600 dark:text-gray-400 mt-2 text-center"
                 >
                     Create your account to get started
                 </p>
@@ -29,16 +29,16 @@
             <div
                 class="w-full bg-white rounded-lg shadow dark:border md:mt-0 sm:max-w-md xl:p-0 dark:bg-gray-800 dark:border-gray-700"
             >
-                <div class="p-6 space-y-4 md:space-y-6 sm:p-8">
+                <div class="p-4 space-y-3 sm:p-8 sm:space-y-6">
                     <h2
-                        class="text-xl font-bold leading-tight tracking-tight text-gray-900 md:text-2xl dark:text-white text-center"
+                        class="text-lg sm:text-xl font-bold leading-tight tracking-tight text-gray-900 md:text-2xl dark:text-white text-center"
                     >
                         Create an account
                     </h2>
 
                     <!-- Admin Approval Notice -->
                     <div
-                        class="bg-blue-50 border border-blue-200 rounded-lg p-4 dark:bg-blue-900/20 dark:border-blue-800"
+                        class="bg-blue-50 border border-blue-200 rounded-lg p-2 sm:p-4 dark:bg-blue-900/20 dark:border-blue-800"
                     >
                         <div class="flex items-start">
                             <div class="flex-shrink-0">
@@ -54,9 +54,9 @@
                                     />
                                 </svg>
                             </div>
-                            <div class="ml-3">
+                            <div class="ml-2 sm:ml-3">
                                 <p
-                                    class="text-sm text-blue-700 dark:text-blue-300"
+                                    class="text-xs sm:text-sm text-blue-700 dark:text-blue-300"
                                 >
                                     <strong>Please note:</strong> After creating
                                     your account, please wait for admin approval
@@ -67,13 +67,13 @@
                     </div>
 
                     <form
-                        class="space-y-4 md:space-y-6"
+                        class="space-y-3 sm:space-y-6"
                         @submit.prevent="signup"
                     >
                         <div>
                             <label
                                 for="name"
-                                class="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
+                                class="block mb-1 sm:mb-2 text-sm font-medium text-gray-900 dark:text-white"
                             >
                                 Your username
                             </label>
@@ -105,7 +105,7 @@
                         <div>
                             <label
                                 for="full_name"
-                                class="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
+                                class="block mb-1 sm:mb-2 text-sm font-medium text-gray-900 dark:text-white"
                             >
                                 Full Name
                             </label>
@@ -122,7 +122,7 @@
                         <div>
                             <label
                                 for="password"
-                                class="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
+                                class="block mb-1 sm:mb-2 text-sm font-medium text-gray-900 dark:text-white"
                             >
                                 Password
                             </label>
@@ -203,7 +203,7 @@
                         <div>
                             <label
                                 for="confirm_password"
-                                class="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
+                                class="block mb-1 sm:mb-2 text-sm font-medium text-gray-900 dark:text-white"
                             >
                                 Confirm Password
                             </label>
@@ -284,18 +284,18 @@
                         </div>
                         <div>
                             <label
-                                class="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
+                                class="block mb-1 sm:mb-2 text-sm font-medium text-gray-900 dark:text-white"
                             >
-                                School ID, Selfie, or Valid ID
+                                Clear Selfie, School ID, or Valid ID
                             </label>
                             <p
-                                class="mb-2 text-xs text-gray-500 dark:text-gray-400"
+                                class="mb-1 sm:mb-2 text-xs text-gray-500 dark:text-gray-400"
                             >
-                                Upload one of the following: your school ID, a
-                                clear selfie, or any government-issued ID.
+                                Upload one of the following: a clear selfie, your
+                                school ID, or any government-issued ID.
                             </p>
                             <label
-                                class="flex items-center justify-center w-full p-4 border-2 border-dashed rounded-lg cursor-pointer border-gray-300 dark:border-gray-600 hover:border-blue-500 dark:hover:border-blue-400 transition-colors"
+                                class="flex items-center justify-center w-full p-2.5 sm:p-4 border-2 border-dashed rounded-lg cursor-pointer border-gray-300 dark:border-gray-600 hover:border-blue-500 dark:hover:border-blue-400 transition-colors"
                             >
                                 <span
                                     class="text-sm text-gray-500 dark:text-gray-400"
@@ -330,18 +330,28 @@
                                     : "Create an account"
                             }}
                         </button>
-                        <p
-                            class="text-sm font-light text-gray-500 dark:text-gray-400 text-center"
-                        >
-                            Already have an account?
-                            <RouterLink
-                                to="/"
-                                class="font-medium text-blue-600 hover:underline dark:text-blue-500"
-                            >
-                                Login here
-                            </RouterLink>
-                        </p>
                     </form>
+
+                    <div class="space-y-2 sm:space-y-4">
+                        <div class="flex items-center gap-3">
+                            <div
+                                class="flex-1 h-px bg-gray-200 dark:bg-gray-700"
+                            ></div>
+                            <span
+                                class="text-sm text-gray-500 dark:text-gray-400"
+                                >Already have an account?</span
+                            >
+                            <div
+                                class="flex-1 h-px bg-gray-200 dark:bg-gray-700"
+                            ></div>
+                        </div>
+                        <RouterLink
+                            to="/"
+                            class="block w-full text-center font-medium rounded-lg text-sm px-5 py-2.5 border border-green-600 text-green-700 hover:bg-green-50 focus:ring-4 focus:outline-none focus:ring-green-200 dark:border-green-500 dark:text-green-400 dark:hover:bg-gray-700 dark:focus:ring-green-800 transition-colors duration-200"
+                        >
+                            Log in
+                        </RouterLink>
+                    </div>
                 </div>
             </div>
         </div>
@@ -455,7 +465,7 @@ export default {
                 return;
             }
             if (!this.validId) {
-                alert("Please upload a school ID, selfie, or valid ID.");
+                alert("Please upload a clear selfie, school ID, or valid ID.");
                 return;
             }
 

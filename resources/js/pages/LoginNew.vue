@@ -1,26 +1,26 @@
 <template>
-    <section class="flex top-16 bg-gray-50 dark:bg-gray-900">
+    <section class="flex min-h-[100dvh] bg-gray-50 dark:bg-gray-900">
         <div
-            class="flex flex-col items-center justify-center px-6 py-8 mx-auto md:h-screen lg:py-0"
+            class="flex flex-col items-center justify-center w-full sm:max-w-lg px-4 py-2 sm:px-6 sm:py-8 mx-auto"
         >
             <!-- Enhanced Logo Section -->
-            <div class="flex flex-col items-center mb-8">
+            <div class="flex flex-col items-center mb-3 sm:mb-8">
                 <div
-                    class="flex items-center justify-center w-28 h-28 mb-4 bg-blue-100 dark:bg-blue-900 rounded-full"
+                    class="flex items-center justify-center w-24 h-24 mb-1 sm:w-32 sm:h-32 sm:mb-4 bg-blue-100 dark:bg-blue-900 rounded-full"
                 >
                     <img
                         src="../../../public/MainIcon.png"
                         alt="Level Up Logo"
-                        class="w-20 h-20 rounded-full"
+                        class="w-20 h-20 sm:w-24 sm:h-24 rounded-full"
                     />
                 </div>
                 <h1
-                    class="text-3xl font-bold text-gray-900 dark:text-white text-center"
+                    class="text-xl sm:text-3xl whitespace-nowrap font-bold text-gray-900 dark:text-white text-center"
                 >
                     Welcome to Level Lounge
                 </h1>
                 <p
-                    class="text-sm text-gray-600 dark:text-gray-400 mt-2 text-center"
+                    class="hidden sm:block text-sm text-gray-600 dark:text-gray-400 mt-2 text-center"
                 >
                     Digital Membership
                 </p>
@@ -29,17 +29,17 @@
             <div
                 class="w-full bg-white rounded-lg shadow dark:border md:mt-0 sm:max-w-md xl:p-0 dark:bg-gray-800 dark:border-gray-700"
             >
-                <div class="p-6 space-y-4 md:space-y-6 sm:p-8">
+                <div class="p-4 space-y-3 sm:p-8 sm:space-y-6">
                     <h2
-                        class="text-xl font-bold leading-tight tracking-tight text-gray-900 md:text-2xl dark:text-white text-center"
+                        class="text-lg sm:text-xl font-bold leading-tight tracking-tight text-gray-900 md:text-2xl dark:text-white text-center"
                     >
-                        Sign in to your account
+                        Log in to your account
                     </h2>
 
                     <!-- Error Messages with different styling for approval pending -->
                     <div
                         v-if="errorMsg != ''"
-                        class="p-4 mb-4 text-sm rounded-lg"
+                        class="p-3 sm:p-4 text-sm rounded-lg"
                         :class="
                             errorType === 'approval_pending'
                                 ? 'text-yellow-800 bg-yellow-50 border border-yellow-300 dark:bg-gray-800 dark:text-yellow-400 dark:border-yellow-600'
@@ -83,6 +83,17 @@
                                     }}
                                 </span>
                                 <div class="mt-1">{{ errorMsg }}</div>
+                                <div
+                                    v-if="errorType === 'login_failed'"
+                                    class="mt-2"
+                                >
+                                    No account yet?
+                                    <RouterLink
+                                        to="/signup"
+                                        class="font-semibold underline"
+                                        >Create one</RouterLink
+                                    >
+                                </div>
                                 <!-- Additional help text for approval pending -->
                                 <div
                                     v-if="errorType === 'approval_pending'"
@@ -100,7 +111,7 @@
                     <!-- Success Message -->
                     <div
                         v-if="message"
-                        class="p-4 mb-4 text-sm text-green-800 rounded-lg bg-green-50 border border-green-300 dark:bg-gray-800 dark:text-green-400 dark:border-green-600"
+                        class="p-3 sm:p-4 text-sm text-green-800 rounded-lg bg-green-50 border border-green-300 dark:bg-gray-800 dark:text-green-400 dark:border-green-600"
                         role="alert"
                     >
                         <div class="flex">
@@ -122,14 +133,14 @@
                     <!-- Loading indicator -->
                     <div
                         v-if="isLoading"
-                        class="p-4 mb-4 text-sm text-blue-800 rounded-lg bg-blue-50 dark:bg-gray-800 dark:text-blue-400"
+                        class="p-3 sm:p-4 text-sm text-blue-800 rounded-lg bg-blue-50 dark:bg-gray-800 dark:text-blue-400"
                         role="alert"
                     >
-                        <span class="font-medium">Signing in...</span>
+                        <span class="font-medium">Logging in...</span>
                     </div>
 
                     <form
-                        class="space-y-4 md:space-y-6"
+                        class="space-y-3 sm:space-y-6"
                         action="#"
                         @submit.prevent="login"
                         @click="clearErrMsg"
@@ -137,7 +148,7 @@
                         <div>
                             <label
                                 for="name"
-                                class="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
+                                class="block mb-1 sm:mb-2 text-sm font-medium text-gray-900 dark:text-white"
                                 >Your username</label
                             >
                             <input
@@ -155,7 +166,7 @@
                         <div>
                             <label
                                 for="password"
-                                class="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
+                                class="block mb-1 sm:mb-2 text-sm font-medium text-gray-900 dark:text-white"
                                 >Password</label
                             >
                             <input
@@ -176,22 +187,36 @@
                             class="w-full text-white bg-blue-600 hover:bg-blue-700 focus:ring-4 focus:outline-none focus:ring-blue-300 font-medium rounded-lg text-sm px-5 py-2.5 text-center dark:bg-blue-600 dark:hover:bg-blue-700 dark:focus:ring-blue-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-200"
                             :disabled="isLoading"
                         >
-                            {{ isLoading ? "Signing in..." : "Sign in" }}
+                            {{ isLoading ? "Logging in..." : "Log in" }}
                         </button>
-
-                        <p
-                            class="text-sm font-light text-gray-500 dark:text-gray-400 text-center"
-                        >
-                            <RouterLink to="/signup">
-                                Don't have an account yet?
-                                <a
-                                    href="#"
-                                    class="font-medium text-blue-600 hover:underline dark:text-blue-500"
-                                    >Sign up</a
-                                >
-                            </RouterLink>
-                        </p>
                     </form>
+
+                    <!-- Sign up (outside the form so its click handler isn't involved) -->
+                    <div class="space-y-2 sm:space-y-4">
+                        <div class="flex items-center gap-3">
+                            <div
+                                class="flex-1 h-px bg-gray-200 dark:bg-gray-700"
+                            ></div>
+                            <span
+                                class="text-sm text-gray-500 dark:text-gray-400"
+                                >New here?</span
+                            >
+                            <div
+                                class="flex-1 h-px bg-gray-200 dark:bg-gray-700"
+                            ></div>
+                        </div>
+                        <RouterLink
+                            to="/signup"
+                            class="block w-full text-center font-medium rounded-lg text-sm px-5 py-2.5 border border-green-600 text-green-700 hover:bg-green-50 focus:ring-4 focus:outline-none focus:ring-green-200 dark:border-green-500 dark:text-green-400 dark:hover:bg-gray-700 dark:focus:ring-green-800 transition-colors duration-200"
+                        >
+                            Create an account
+                        </RouterLink>
+                        <p
+                            class="text-xs text-gray-500 dark:text-gray-400 text-center"
+                        >
+                            Please prepare a clear selfie, school ID, or valid ID.
+                        </p>
+                    </div>
                 </div>
             </div>
         </div>
@@ -261,6 +286,9 @@ export default {
                     // Check if this is an approval pending error
                     if (error.response.data.type === "approval_pending") {
                         this.errorType = "approval_pending";
+                    } else if ([401, 404].includes(error.response.status)) {
+                        // Wrong password or unknown username
+                        this.errorType = "login_failed";
                     }
                 } else {
                     this.errorMsg =

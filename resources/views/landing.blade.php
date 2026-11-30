@@ -18,11 +18,11 @@
     ['icon' => '🏆', 'title' => 'Earn Rewards',            'text' => 'Every visit earns points, loyalty stamps and a spot on the leaderboard.'],
   ];
 
-  $signupUrl = '/signup'; // "Register Free" button
+  $signupUrl = '/signup'; // "Register Now" button
 
   // "Walk-in or Member?" comparison
   $compareTitle = 'Walk-in or Member? 🤔';
-  $compareSub   = 'The main difference: your time carries over — and registration is FREE for a limited time only!';
+  $compareSub   = 'The main difference: your time carries over!';
 
   // 'best' => true = the highlighted card (glow, "Best Value" badge, raised).
   // 'banner' shows a pulsing strip on top of the card; 'cta' adds a button. Use null to hide either.
@@ -45,7 +45,7 @@
       'icon'   => '⚡',
       'name'   => 'Member',
       'best'   => true,
-      'banner' => '🔥 FREE REGISTRATION — Limited Time Only!',
+      'banner' => null,
       'prices' => [
         ['amount' => '₱40',  'per' => '/ hour'],
         ['amount' => '₱100', 'per' => '/ 3 hours'],
@@ -54,13 +54,12 @@
         ['icon' => '✅', 'text' => 'Leftover time stays in your account, so you can use it on your next visit. Nothing goes to waste!'],
         ['icon' => '✅', 'text' => 'Better rates than walk-in'],
         ['icon' => '✅', 'text' => 'App perks: points, loyalty stamps, leaderboard and rewards'],
-        ['icon' => '✅', 'text' => 'Registration is free for a limited time only'],
       ],
       // iPhone/computer -> web sign-up. Android phones -> Play Store (they register in the app).
       'cta'    => [
-        'label'         => 'Register Free',
+        'label'         => 'Register Now',
         'url'           => $signupUrl,
-        'android_label' => 'Register Free in the App',
+        'android_label' => 'Register in the App',
         'android_url'   => $playStoreUrl,
       ],
     ],
