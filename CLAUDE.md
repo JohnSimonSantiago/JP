@@ -80,7 +80,7 @@ The Expo/React Native mobile app (LevelUpApp, a separate repo) uses this same La
 - Deleting a user deletes their file. `php artisan valid-ids:make-private` (dry run by default; `--go`, `--delete-orphans`) moved the old public files; it stays for checking that nothing is on the public disk.
 
 ## Revenue and net profit (what counts as real money)
-- **Revenue** = lounge bills (`lounge_sessions.total_bill`, completed, on `checked_out_at`) + buy time paid in cash/GCash (`consumable_purchases.amount`, `payment_method = 'cash'`, on `created_at`) + memberships (`memberships.amount_paid`, on `approved_at`).
+- **Revenue** = lounge bills (`lounge_sessions.total_bill`, completed, on `checked_out_at`) + buy time paid in cash/GCash (`consumable_purchases.amount`, `payment_method = 'cash'`, on `created_at`) + memberships (`memberships.amount_paid`, on `approved_at`) + registration fees (`registrations.fee_amount`, approved and not waived, on `approved_at`).
 - **Not revenue:** buy time paid with Coins (`payment_method = 'balance'`). Coins are never bought directly (they come from the membership credit, wheel prizes and refunds), so counting them again would double-count. Shop orders paid with Coins are a cost (payouts), not income. Shop cash counter orders belong to the shop owner. Points, stars, bets, trades and loyalty never involve money.
 - **Costs** = expenses (`expenses.amount`, on `spent_at`) + shop payouts (`payouts.amount`, on the day paid out). "Owed to shops" (completed, unremitted claims) is shown separately, not as a cost.
 - Every report must use these rules: the General Report's buy time revenue is cash only, and Statistics → Net Profit (`GET /admin/reports/net-profit`) uses them all.
@@ -89,6 +89,16 @@ The Expo/React Native mobile app (LevelUpApp, a separate repo) uses this same La
 - Monthly: approval sets a 1-month period; renewing is a new application after it ends. Gifted memberships have `source = 'gifted'`.
 - `amount_paid` is frozen when approved ("Amount received", defaulting to the standard price in Lounge Settings, also used when the app approves without an amount); gifts save 0. Never compute membership revenue from a hardcoded price. Admins can correct a paid amount (`POST /admin/memberships/{id}/amount`).
 - `php artisan memberships:backfill-amounts` (dry run by default, `--go`) filled old rows; it's safe to rerun.
+
+## Registration fee
+- `registration_settings` (one row, `RegistrationSetting::current()`): `fee_enabled` (default OFF), `fee_amount`, `bonus_coins`, `bonus_minutes` (entered as hours). Edited at the top of User Management (`RegistrationFeeBox.vue`); `GET /api/registration-info` is public (amounts only while ON).
+- ON: each signup (web and app share `UserController::signUp()`) also saves a `registrations` row with the fee and bonus FROZEN, in the same transaction. OFF: no row. Either way an admin still approves everyone (`users.is_approved`).
+- Fee signups are approved only through `POST /api/admin/registrations/{id}/approve` (`waive_fee` required; waiving needs a note and gives no bonus): row lock, then `cash` + `consumable_minutes` + `is_approved` + status together, exactly once. `AdminUserController::approve` refuses unpaid ones (409), and they can't be timed in or buy time (`User::hasUnpaidRegistration()`). There is no reject and no bulk approve: an unwanted signup is deleted (an unpaid record goes with it; an approved one stays, `user_id` null, with the username).
+- The bonus is NOT a Buy Time sale: never write it to `consumable_purchases` or spins.
+- Revenue = `Registration::paid()` (approved, not waived) `fee_amount` on `approved_at`: its own line in the General report (`GET /admin/reports/registrations`) and Net Profit, never part of Buy Time.
+
+## Cancelling Coins orders
+- `POST /api/my-purchases/{id}/cancel`: the buyer, only while pending (`Purchase::canBeCancelled()`). Refund = `price_paid` (per unit, after discounts, frozen) × `quantity`. Stock is NOT put back: it only drops on approval. Approve, reject and cancel all lock the order and re-check its status.
 
 ## Communication
 - Keep explanations short and non-technical, with analogies. Give a clear recommendation, not a list of open-ended options.
