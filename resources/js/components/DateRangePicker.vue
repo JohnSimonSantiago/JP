@@ -3,6 +3,7 @@
         <select
             v-model="mode"
             @change="onModeChange"
+            @click="refreshIfNewDay"
             class="text-sm border border-gray-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-300"
         >
             <option value="today">Today</option>
@@ -134,6 +135,15 @@ export default {
                 this.emit();
             }
             // pickMonth / pickDay / custom wait for user input
+        },
+        // Page left open past midnight: picking the same preset again doesn't fire
+        // "change", so clicking the dropdown on a new day re-applies it.
+        refreshIfNewDay() {
+            const today = this.localDate(new Date());
+            if (today === this.todayDate) return;
+            this.todayDate = today;
+            if (["today", "yesterday", "week", "month"].includes(this.mode))
+                this.onModeChange();
         },
         applyMonth() {
             if (!this.monthValue) return;

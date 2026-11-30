@@ -351,7 +351,7 @@
             <div
                 class="bg-white rounded-xl shadow-sm border border-gray-100 p-5"
             >
-                <div class="flex items-center justify-between mb-4">
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
                     <div class="flex items-baseline gap-3">
                         <h3 class="font-semibold text-gray-700">
                             Session History
@@ -361,42 +361,14 @@
                             class="text-sm"
                         >
                             <span class="text-gray-400">
-                                {{ rangeLabel }}:
+                                Total:
                             </span>
                             <span class="font-bold text-green-600">
                                 ₱{{ historyPaidTotal }}
                             </span>
                         </span>
                     </div>
-                    <div class="flex items-center gap-2">
-                        <select
-                            v-model="rangePreset"
-                            @change="applyPreset"
-                            @click="applyPreset"
-                            class="text-sm border border-gray-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-300"
-                        >
-                            <option value="today">Today</option>
-                            <option value="yesterday">Yesterday</option>
-                            <option value="week">This week</option>
-
-                            <option value="month">This month</option>
-                            <option value="all">All Time</option>
-                            <option value="custom">Custom</option>
-                        </select>
-                        <input
-                            v-model="fromDate"
-                            type="date"
-                            class="text-sm border border-gray-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-300"
-                            @change="onManualDateChange"
-                        />
-                        <span class="text-gray-400 text-sm">to</span>
-                        <input
-                            v-model="toDate"
-                            type="date"
-                            class="text-sm border border-gray-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-300"
-                            @change="onManualDateChange"
-                        />
-                    </div>
+                    <DateRangePicker @change="onRangeChange" />
                 </div>
 
                 <div
@@ -1278,11 +1250,12 @@
 </template>
 <script>
 import CoinAmount from "@/components/CoinAmount.vue";
+import DateRangePicker from "@/components/DateRangePicker.vue";
 import { RECEIPTS_ENABLED } from "@/config/features";
 import { createLoungeScanner } from "@/lounge/scanner";
 export default {
     name: "LoungeSessionsDashboard",
-    components: { CoinAmount },
+    components: { CoinAmount, DateRangePicker },
     data() {
         return {
             activeSessions: [],
@@ -1291,8 +1264,6 @@ export default {
             loadingHistory: false,
             fromDate: null,
             toDate: null,
-            todayDate: null,
-            rangePreset: "today",
             tickInterval: null,
             tick: 0,
 
@@ -1410,15 +1381,6 @@ export default {
                 0,
             );
         },
-        rangeLabel() {
-            if (this.rangePreset === "all") return "All time";
-            if (this.fromDate === this.toDate) {
-                return this.fromDate === this.todayDate ? "Today" : "That day";
-            }
-            if (this.rangePreset === "week") return "This week";
-            if (this.rangePreset === "month") return "This month";
-            return "Range";
-        },
         // The backend's total (override already rounded to whole pesos there)
         displayTotal() {
             return this.checkoutResult?.total_bill ?? 0;
@@ -1437,13 +1399,8 @@ export default {
     },
 
     async mounted() {
-        const today = this.localDate(new Date());
-        this.fromDate = today;
-        this.toDate = today;
-        this.todayDate = today;
-
+        // Session History loads by itself: the DateRangePicker fires "today" on open
         await this.fetchSessions();
-        await this.fetchHistory();
         this.tickInterval = setInterval(() => {
             this.tick++;
         }, 1000);
@@ -1532,57 +1489,22 @@ export default {
             }
         },
 
-        localDate(d) {
-            // Avoids the UTC shift that toISOString() causes in PH time
-            const off = d.getTimezoneOffset() * 60000;
-            return new Date(d.getTime() - off).toISOString().split("T")[0];
-        },
-
-        applyPreset() {
-            const now = new Date();
-
-            if (this.rangePreset === "today") {
-                this.fromDate = this.localDate(now);
-                this.toDate = this.localDate(now);
-            } else if (this.rangePreset === "yesterday") {
-                const yesterday = new Date(now);
-                yesterday.setDate(now.getDate() - 1);
-                this.fromDate = this.localDate(yesterday);
-                this.toDate = this.localDate(yesterday);
-            } else if (this.rangePreset === "all") {
-                this.fromDate = null;
-                this.toDate = null;
-            } else if (this.rangePreset === "week") {
-                // Monday as the start of the week
-                const day = now.getDay();
-                const diff = day === 0 ? 6 : day - 1;
-                const monday = new Date(now);
-                monday.setDate(now.getDate() - diff);
-                this.fromDate = this.localDate(monday);
-                this.toDate = this.localDate(now);
-            } else if (this.rangePreset === "month") {
-                const first = new Date(now.getFullYear(), now.getMonth(), 1);
-                this.fromDate = this.localDate(first);
-                this.toDate = this.localDate(now);
-            } else {
-                return; // custom — leave dates alone
-            }
-
+        onRangeChange({ from, to }) {
+            this.fromDate = from;
+            this.toDate = to;
             this.fetchHistory();
         },
 
-        onManualDateChange() {
-            this.rangePreset = "custom";
-            this.fetchHistory();
-        },
-
-        async fetchHistory() {
-            this.loadingHistory = true;
+        async fetchHistory(silent = false) {
+            if (!silent) this.loadingHistory = true;
+            const { fromDate: from, toDate: to } = this;
             try {
                 const res = await axios.get("/api/lounge/session-history", {
                     headers: this.headers(),
-                    params: { from: this.fromDate, to: this.toDate },
+                    params: { from, to },
                 });
+                // Ignore a slow answer for a range that's no longer selected
+                if (from !== this.fromDate || to !== this.toDate) return;
                 if (res.data.success) this.history = res.data.sessions;
             } catch (e) {
                 console.error(e);
@@ -2347,7 +2269,11 @@ export default {
 
         // Active sessions, quietly (no spinner)
         async refreshLounge() {
+            const before = this.activeSessions.map((s) => s.id);
             await this.fetchSessions(true);
+            // Someone timed out (e.g. at the kiosk): bring the history up to date
+            const now = new Set(this.activeSessions.map((s) => s.id));
+            if (before.some((id) => !now.has(id))) this.fetchHistory(true);
         },
 
         // How far below zero a consumable member already is (timed in negative)
