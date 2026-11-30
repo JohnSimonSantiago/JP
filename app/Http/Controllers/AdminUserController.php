@@ -43,6 +43,15 @@ class AdminUserController extends Controller
         }
     }
 
+    // Menu badge: polled every 30 seconds, so it only counts
+    public function pendingCount()
+    {
+        return response()->json([
+            'success' => true,
+            'count'   => User::notKiosk()->where('is_approved', false)->count(),
+        ]);
+    }
+
     /**
      * Update user role (admin only)
      */

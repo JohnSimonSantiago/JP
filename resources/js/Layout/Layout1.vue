@@ -1151,12 +1151,11 @@ export default {
             if (!this.isAdmin) return;
 
             try {
-                const response = await axios.get("/admin/users");
+                const response = await axios.get(
+                    "/api/admin/users/pending-count",
+                );
                 if (response.data.success) {
-                    const users = response.data.users || [];
-                    this.pendingApprovalCount = users.filter(
-                        (user) => !user.is_approved,
-                    ).length;
+                    this.pendingApprovalCount = response.data.count;
                 }
             } catch (error) {
                 console.error("Failed to fetch pending approval count:", error);

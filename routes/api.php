@@ -188,6 +188,7 @@ Route::middleware('auth:sanctum')->group(function () {
         
     // User approval management
   Route::get('/users', [AdminUserController::class, 'index']);
+    Route::get('/users/pending-count', [AdminUserController::class, 'pendingCount']); // menu badge (before the {user} wildcard)
     Route::get('/users/{user}', [AdminUserController::class, 'show']);
     Route::get('/users/{user}/valid-id', [ValidIdController::class, 'adminShow']); // private file, admin only
     Route::post('/users/{user}/approve', [AdminUserController::class, 'approve']);
