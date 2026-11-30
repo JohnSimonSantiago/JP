@@ -18,6 +18,19 @@ class LoginController extends Controller
                 
                 // Check if user is approved - NEW APPROVAL CHECK
                 if (!$user->is_approved) {
+                    $registration = $user->registration;
+
+                    if ($registration?->status === 'pending') {
+                        $bonus = $registration->bonusText();
+
+                        return response()->json([
+                            'message' => "Your account is pending approval. Please pay the {$registration->feeText()} registration fee at the Level Lounge counter."
+                                . ($bonus ? " You'll receive {$bonus} after approval." : ''),
+                            'type' => 'approval_pending',
+                            'fee_pending' => true
+                        ], 403);
+                    }
+
                     return response()->json([
                         'message' => 'Your account is pending approval. Please contact an administrator.',
                         'type' => 'approval_pending'

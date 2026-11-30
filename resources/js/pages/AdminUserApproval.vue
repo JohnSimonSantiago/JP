@@ -13,6 +13,9 @@
                 </p>
             </div>
 
+            <!-- Registration fee: switch, amounts, payment records -->
+            <RegistrationFeeBox />
+
             <!-- Statistics Cards -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
                 <div
@@ -112,31 +115,43 @@
                 </div>
             </div>
 
-            <!-- Filter Tabs -->
+            <!-- Tabs -->
             <div
-                class="flex space-x-1 rounded-lg bg-gray-100 dark:bg-gray-700 p-1 mb-6"
+                class="grid grid-cols-2 gap-1 rounded-lg bg-gray-100 dark:bg-gray-700 p-1 mb-6"
             >
                 <button
-                    @click="activeTab = 'pending'"
+                    v-for="t in tabs"
+                    :key="t.key"
+                    @click="activeTab = t.key"
                     :class="
-                        activeTab === 'pending'
+                        activeTab === t.key
                             ? 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white shadow'
                             : 'text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white'
                     "
-                    class="flex-1 py-2 px-3 rounded-md text-sm font-medium transition-colors"
+                    class="py-3 px-3 rounded-md text-sm font-medium transition-colors"
                 >
-                    Pending ({{ pendingCount }})
+                    {{ t.label }}
                 </button>
+            </div>
+
+            <!-- Result of the last approve / delete -->
+            <div
+                v-if="notice"
+                class="flex items-start justify-between gap-3 rounded-lg border p-4 mb-6"
+                :class="
+                    notice.ok
+                        ? 'bg-green-50 border-green-200 text-green-800'
+                        : 'bg-red-50 border-red-200 text-red-800'
+                "
+                role="alert"
+            >
+                <span>{{ notice.text }}</span>
                 <button
-                    @click="activeTab = 'approved'"
-                    :class="
-                        activeTab === 'approved'
-                            ? 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white shadow'
-                            : 'text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white'
-                    "
-                    class="flex-1 py-2 px-3 rounded-md text-sm font-medium transition-colors"
+                    @click="notice = null"
+                    class="px-2"
+                    aria-label="Close message"
                 >
-                    Approved ({{ approvedCount }})
+                    <i class="pi pi-times"></i>
                 </button>
             </div>
 
@@ -168,7 +183,10 @@
             </div>
 
             <!-- Loading State -->
-            <div v-if="isLoading" class="flex justify-center items-center py-8">
+            <div
+                v-if="isLoading"
+                class="flex justify-center items-center py-8"
+            >
                 <div
                     class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"
                 ></div>
@@ -189,7 +207,7 @@
                 </h3>
                 <p class="text-gray-600 dark:text-gray-400 mb-4">{{ error }}</p>
                 <button
-                    @click="fetchUsers"
+                    @click="fetchUsers()"
                     class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
                 >
                     Retry
@@ -197,7 +215,7 @@
             </div>
 
             <!-- Users Table -->
-            <div v-else-if="users.length > 0" class="flex gap-2">
+            <div v-else-if="filteredUsers.length > 0" class="flex gap-2">
                 <div class="flex-1 overflow-x-auto">
                     <table
                         class="min-w-full divide-y divide-gray-200 dark:divide-gray-700"
@@ -274,6 +292,18 @@
                                                 class="text-sm text-gray-500 dark:text-gray-400"
                                             >
                                                 {{ user.email }}
+                                            </div>
+                                            <div
+                                                v-if="needsFee(user)"
+                                                class="inline-block mt-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-700"
+                                            >
+                                                Fee ₱{{
+                                                    feeMoney(
+                                                        user.registration
+                                                            .fee_amount,
+                                                    )
+                                                }}
+                                                · {{ bonusText(user.registration) }}
                                             </div>
                                             <div
                                                 class="flex items-center gap-2 mt-1"
@@ -395,15 +425,15 @@
                                         <button
                                             v-if="user.valid_id"
                                             @click="openIdModal(user)"
-                                            class="inline-flex items-center px-3 py-1 border border-transparent text-sm leading-4 font-medium rounded-md text-purple-700 bg-purple-100 hover:bg-purple-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500"
+                                            class="inline-flex items-center px-4 py-3 border border-transparent text-sm leading-4 font-medium rounded-md text-purple-700 bg-purple-100 hover:bg-purple-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500"
                                         >
                                             View ID
                                         </button>
                                         <button
                                             v-if="!user.is_approved"
-                                            @click="approveUser(user)"
+                                            @click="startApprove(user)"
                                             :disabled="processingUsers[user.id]"
-                                            class="inline-flex items-center px-3 py-1 border border-transparent text-sm leading-4 font-medium rounded-md text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                                            class="inline-flex items-center px-4 py-3 border border-transparent text-sm leading-4 font-medium rounded-md text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 disabled:opacity-50 disabled:cursor-not-allowed"
                                         >
                                             <i
                                                 v-if="processingUsers[user.id]"
@@ -423,7 +453,7 @@
                                             v-if="!user.is_approved"
                                             @click="deleteUser(user)"
                                             :disabled="processingUsers[user.id]"
-                                            class="inline-flex items-center px-3 py-1 border border-transparent text-sm leading-4 font-medium rounded-md text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                                            class="inline-flex items-center px-4 py-3 border border-transparent text-sm leading-4 font-medium rounded-md text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 disabled:opacity-50 disabled:cursor-not-allowed"
                                         >
                                             <i
                                                 v-if="processingUsers[user.id]"
@@ -446,7 +476,7 @@
                                             "
                                             @click="revokeApproval(user)"
                                             :disabled="processingUsers[user.id]"
-                                            class="inline-flex items-center px-3 py-1 border border-transparent text-sm leading-4 font-medium rounded-md text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                                            class="inline-flex items-center px-4 py-3 border border-transparent text-sm leading-4 font-medium rounded-md text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 disabled:opacity-50 disabled:cursor-not-allowed"
                                         >
                                             <i
                                                 v-if="processingUsers[user.id]"
@@ -511,12 +541,19 @@
                 </h3>
                 <p class="text-gray-600 dark:text-gray-400">
                     {{
-                        activeTab === "pending"
-                            ? "All users have been reviewed."
-                            : "No approved users yet."
+                        searchQuery.trim()
+                            ? "No one here matches your search."
+                            : activeTab === "pending"
+                              ? "All users have been reviewed."
+                              : "No approved users yet."
                     }}
                 </p>
             </div>
+            <RegistrationApproveWindow
+                ref="registration"
+                @done="onRegistrationDone"
+            />
+
             <!-- Valid ID Modal -->
             <div
                 v-if="idModalUser"
@@ -572,13 +609,18 @@
 
 <script>
 import { loadValidIdUrl } from "@/utils/validId";
+import { feeMoney, bonusText } from "@/utils/registrations";
+import RegistrationApproveWindow from "@/components/RegistrationApproveWindow.vue";
+import RegistrationFeeBox from "@/components/RegistrationFeeBox.vue";
 
 export default {
     name: "AdminUserApproval",
+    components: { RegistrationApproveWindow, RegistrationFeeBox },
     data() {
         return {
             users: [],
-            activeTab: "pending",
+            activeTab: "pending", // pending | approved
+            notice: null, // { ok, text }
             isLoading: false,
             error: null,
             processingUsers: {},
@@ -596,11 +638,9 @@ export default {
     computed: {
         filteredUsers() {
             let result = this.users.filter((user) => {
-                if (this.activeTab === "pending") {
-                    return !user.is_approved;
-                } else {
-                    return user.is_approved;
-                }
+                return this.activeTab === "approved"
+                    ? user.is_approved
+                    : !user.is_approved;
             });
 
             // Every typed word must match, in any order ("cruz juan" finds "Juan Dela Cruz")
@@ -628,6 +668,12 @@ export default {
         },
         pendingCount() {
             return this.users.filter((user) => !user.is_approved).length;
+        },
+        tabs() {
+            return [
+                { key: "pending", label: `Pending (${this.pendingCount})` },
+                { key: "approved", label: `Approved (${this.approvedCount})` },
+            ];
         },
         approvedCount() {
             return this.users.filter((user) => user.is_approved).length;
@@ -660,6 +706,39 @@ export default {
     },
 
     methods: {
+        feeMoney,
+        bonusText,
+
+        // ── Registration fee (signups made while the fee was ON) ──
+        // Unpaid: approving must go through the payment window
+        needsFee(user) {
+            return (
+                !user.is_approved &&
+                !!user.registration &&
+                user.registration.status !== "approved"
+            );
+        },
+        registrationOf(user) {
+            return { ...user.registration, username: user.name };
+        },
+        startApprove(user) {
+            this.notice = null;
+            if (this.needsFee(user)) {
+                this.$refs.registration.openApprove(this.registrationOf(user));
+            } else {
+                this.approveUser(user);
+            }
+        },
+        onRegistrationDone(notice) {
+            this.notice = notice;
+            window.scrollTo({ top: 0, behavior: "smooth" });
+            this.approvalsChanged();
+            this.fetchUsers({ silent: true });
+        },
+        approvalsChanged() {
+            window.dispatchEvent(new Event("approvals-changed")); // menu badge
+        },
+
         // ── Valid ID viewer: private file, loaded with the login token ──
         async openIdModal(user) {
             this.closeIdModal();
@@ -705,8 +784,8 @@ export default {
             }
         },
 
-        async fetchUsers() {
-            this.isLoading = true;
+        async fetchUsers({ silent = false } = {}) {
+            if (!silent) this.isLoading = true;
             this.error = null;
 
             try {
@@ -857,6 +936,11 @@ export default {
                     if (userIndex !== -1) {
                         this.users[userIndex].is_approved = true;
                     }
+                    this.notice = {
+                        ok: true,
+                        text: `${user.name} has been approved`,
+                    };
+                    this.approvalsChanged();
 
                     // Show success toast if available
                     if (this.$toast) {
@@ -878,6 +962,12 @@ export default {
                     error.response?.data?.message ||
                     error.message ||
                     "Failed to approve user";
+
+                this.notice = { ok: false, text: errorMessage };
+                // Out of date (e.g. it has a fee, or someone else just approved it)
+                if ([400, 404, 409].includes(error.response?.status)) {
+                    this.fetchUsers({ silent: true });
+                }
 
                 if (this.$toast) {
                     this.$toast.add({
@@ -1014,6 +1104,11 @@ export default {
 
                 if (response.data.success) {
                     this.users = this.users.filter((u) => u.id !== user.id);
+                    this.notice = {
+                        ok: true,
+                        text: `${user.name} has been deleted`,
+                    };
+                    this.approvalsChanged();
 
                     if (this.$toast) {
                         this.$toast.add({
@@ -1034,6 +1129,11 @@ export default {
                     error.response?.data?.message ||
                     error.message ||
                     "Failed to delete user";
+
+                this.notice = { ok: false, text: errorMessage };
+                if ([403, 404, 409].includes(error.response?.status)) {
+                    this.fetchUsers({ silent: true });
+                }
 
                 if (this.$toast) {
                     this.$toast.add({

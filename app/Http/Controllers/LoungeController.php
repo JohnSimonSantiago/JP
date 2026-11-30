@@ -87,6 +87,13 @@ class LoungeController extends Controller
 
         $user = User::findOrFail($request->user_id);
 
+        if ($user->hasUnpaidRegistration()) {
+            return response()->json([
+                'success' => false,
+                'message' => "{$user->name}'s registration isn't approved yet.",
+            ], 422);
+        }
+
         if ($user->level !== 1) {
             return response()->json([
                 'success' => false,
@@ -293,6 +300,14 @@ class LoungeController extends Controller
 
         if ($in['user_id']) {
             $user = User::find($in['user_id']);
+
+            if ($user?->hasUnpaidRegistration()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "{$user->name}'s registration isn't approved yet.",
+                ], 422);
+            }
+
             $userLevel = $user->level ?? 1;
             $isFree = in_array($userLevel, [2, 3]);
         }

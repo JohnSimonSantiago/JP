@@ -12,6 +12,7 @@ use App\Http\Controllers\LeaderboardController;
 use App\Http\Controllers\AdminPricingController;
 use App\Http\Controllers\GalleryController;
 use App\Http\Controllers\PointShopController;
+use App\Http\Controllers\RegistrationController;
 use App\Http\Controllers\LoyaltyCardController;
 use App\Http\Controllers\AdminUserController;
 use App\Http\Controllers\MembershipController;
@@ -63,6 +64,9 @@ Route::prefix('shops')->group(function () {
     Route::get('/{shop}/reviews', [ShopController::class, 'getReviews']); // View reviews
     
 });
+
+// Public: registration fee and bonus shown on the signup page
+Route::get('/registration-info', [RegistrationController::class, 'info']);
 
 // Public gallery routes
 Route::get('/gallery', [GalleryController::class, 'index']); // Public access
@@ -196,8 +200,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/users/{user}', [AdminUserController::class, 'destroy']);
 Route::post('/users/{user}/update-role', [AdminUserController::class, 'updateRole']);
 Route::post('/users/{user}/change-password', [AdminUserController::class, 'changePassword']);
-    Route::post('/users/bulk-approve', [AdminUserController::class, 'bulkApprove']);
     
+    // Registration fee (admin only)
+    Route::get('/registrations', [RegistrationController::class, 'index']); // payment records: ?search&from&to&page
+    Route::get('/registrations/settings', [RegistrationController::class, 'settings']);
+    Route::put('/registrations/settings', [RegistrationController::class, 'updateSettings']);
+    Route::post('/registrations/{id}/approve', [RegistrationController::class, 'approve'])->whereNumber('id');
+
         // Shop Management
   Route::get('/shops', [ShopController::class, 'adminIndex']); // All shops (including inactive)
     Route::post('/shops/{shop}/verify', [ShopController::class, 'toggleVerification']);
@@ -251,6 +260,7 @@ Route::get('/point-shop/statistics', [AdminPricingController::class, 'getPointSh
     // Expenses (admin only). Literal routes first, then {id} routes (numbers only).
     // Net profit report (admin only): ?from&to (Manila days, empty = all time)
     Route::get('/reports/net-profit', [NetProfitController::class, 'show']);
+    Route::get('/reports/registrations', [RegistrationController::class, 'report']); // ?from&to
 
     Route::get('/expenses/categories', [ExpenseController::class, 'categories']);
     Route::post('/expenses/categories', [ExpenseController::class, 'storeCategory']);

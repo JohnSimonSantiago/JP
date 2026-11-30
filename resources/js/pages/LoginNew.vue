@@ -96,7 +96,10 @@
                                 </div>
                                 <!-- Additional help text for approval pending -->
                                 <div
-                                    v-if="errorType === 'approval_pending'"
+                                    v-if="
+                                        errorType === 'approval_pending' &&
+                                        !feePending
+                                    "
                                     class="mt-2 text-sm"
                                 >
                                     Your registration has been submitted and is
@@ -231,6 +234,7 @@ export default {
             password: "",
             message: this.$route.query.messageSent,
             errorMsg: "",
+            feePending: false, // the message itself says what to pay
             errorType: "", // Track the type of error for different styling
             isLoading: false,
         };
@@ -240,6 +244,7 @@ export default {
             // Clear previous errors and set loading state
             this.errorMsg = "";
             this.errorType = "";
+            this.feePending = false;
             this.isLoading = true;
 
             try {
@@ -286,6 +291,7 @@ export default {
                     // Check if this is an approval pending error
                     if (error.response.data.type === "approval_pending") {
                         this.errorType = "approval_pending";
+                        this.feePending = !!error.response.data.fee_pending;
                     } else if ([401, 404].includes(error.response.status)) {
                         // Wrong password or unknown username
                         this.errorType = "login_failed";
@@ -302,6 +308,7 @@ export default {
         clearErrMsg() {
             this.errorMsg = "";
             this.errorType = "";
+            this.feePending = false;
         },
     },
 

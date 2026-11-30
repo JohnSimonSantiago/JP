@@ -4,9 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Models\Membership;
+use App\Models\Registration;
+use App\Models\RegistrationSetting;
 use App\Services\PushNotificationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
@@ -159,7 +162,14 @@ $newUser->name = $request->name;
         $newUser->role = 'user'; // Set default role
         $newUser->is_approved = false; // NEW: Set to false - needs admin approval
 
-        $newUser->save();
+        // Fee ON: the account and its frozen fee/bonus are saved together, or not at all
+        $registration = DB::transaction(function () use ($newUser) {
+            $newUser->save();
+
+            $settings = RegistrationSetting::current();
+
+            return $settings->fee_enabled ? Registration::freezeFor($newUser, $settings) : null;
+        });
 
         // Notify the main admin (user id 1) of the new registration
         try {
@@ -177,9 +187,15 @@ $newUser->name = $request->name;
         }
 
         return response()->json([
-            'message' => 'Account created successfully! Your registration is pending approval. You will be able to log in once an administrator has reviewed and approved your account.',
+            'message' => $this->signupMessage($registration),
             'type' => 'signup_success',
             'approval_required' => true,
+            // null when registration is free
+            'registration' => $registration ? [
+                'fee_amount'    => (float) $registration->fee_amount,
+                'bonus_coins'   => $registration->bonus_coins,
+                'bonus_minutes' => $registration->bonus_minutes,
+            ] : null,
             'user' => [
                 'id' => $newUser->id,
                 'name' => $newUser->name,
@@ -206,6 +222,19 @@ $newUser->name = $request->name;
         ], 500);
     }
 }
+
+    private function signupMessage(?Registration $registration): string
+    {
+        if (!$registration) {
+            return 'Account created successfully! Your registration is pending approval. You will be able to log in once an administrator has reviewed and approved your account.';
+        }
+
+        $bonus = $registration->bonusText();
+
+        return "Account created successfully! Please pay the {$registration->feeText()} registration fee at the Level Lounge counter. "
+            . 'You will be able to log in once your payment and ID have been approved.'
+            . ($bonus ? " You'll receive {$bonus} after approval." : '');
+    }
 
     public function validatePassword(Request $request)
     {

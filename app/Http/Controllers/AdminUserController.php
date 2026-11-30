@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Registration;
 use App\Models\User;
 use App\Services\ValidIdFiles;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class AdminUserController extends Controller
@@ -21,6 +23,8 @@ class AdminUserController extends Controller
                 'id', 'name', 'full_name', 'email', 'role', 'is_approved', 
                 'created_at', 'profile_image', 'level', 'points', 'stars', 'valid_id'
             ])
+            // Fee signups: what the Approve button must collect and give
+            ->with('registration:id,user_id,status,fee_amount,bonus_coins,bonus_minutes')
             ->orderBy('created_at', 'desc')
             ->get();
 
@@ -43,7 +47,7 @@ class AdminUserController extends Controller
         }
     }
 
-    // Menu badge: polled every 30 seconds, so it only counts
+    // Menu badge: polled every 30 seconds, so it only counts.
     public function pendingCount()
     {
         return response()->json([
@@ -151,6 +155,14 @@ if ($newRole === 'shop_owner' && $oldRole !== 'shop_owner') {
                     'success' => false,
                     'message' => 'User is already approved'
                 ], 400);
+            }
+
+            // Fee signups are approved with their payment (RegistrationController), never here
+            if ($user->hasUnpaidRegistration()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "{$user->name} has an unpaid registration fee. Approve it on the website, in User Management, where the payment is recorded."
+                ], 409);
             }
 
             // Update user approval status
@@ -288,56 +300,6 @@ public function changePassword(Request $request, User $user)
     }
 
     /**
-     * Bulk approve users
-     */
-    public function bulkApprove(Request $request)
-    {
-        try {
-            $request->validate([
-                'user_ids' => 'required|array',
-                'user_ids.*' => 'integer|exists:users,id'
-            ]);
-
-            $userIds = $request->user_ids;
-            $users = User::whereIn('id', $userIds)->where('is_approved', false)->get();
-            
-            if ($users->isEmpty()) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'No pending users found to approve'
-                ], 400);
-            }
-
-            $updatedCount = User::whereIn('id', $userIds)
-                ->where('is_approved', false)
-                ->update(['is_approved' => true]);
-
-            $userNames = $users->pluck('name')->join(', ');
-
-            $adminUser = Auth::guard('sanctum')->user();
-            $adminName = $adminUser ? $adminUser->name : 'Unknown Admin';
-
-            Log::info("Bulk approval of {$updatedCount} users by admin {$adminName}: {$userNames}");
-
-            return response()->json([
-                'success' => true,
-                'message' => "Approved {$updatedCount} users",
-                'updated_count' => $updatedCount
-            ]);
-        } catch (\Exception $e) {
-            Log::error('Error in bulk approval: ' . $e->getMessage(), [
-                'exception_class' => get_class($e),
-                'stack_trace' => $e->getTraceAsString()
-            ]);
-            
-            return response()->json([
-                'success' => false,
-                'message' => 'Failed to bulk approve users'
-            ], 500);
-        }
-    }
-
-    /**
      * Get user details for admin review
      */
     public function show(User $user)
@@ -405,9 +367,33 @@ public function changePassword(Request $request, User $user)
             $userId = $user->id;
             $validIdPath = $user->valid_id;
 
-            // Log out the user everywhere before removing
-            $user->tokens()->delete();
-            $user->delete();
+            // Same lock order as approving a registration, so the two can't cross
+            $deleted = DB::transaction(function () use ($user) {
+                $registration = Registration::where('user_id', $user->id)->lockForUpdate()->first();
+                $locked = User::lockForUpdate()->find($user->id);
+
+                if (!$locked || $locked->is_approved) {
+                    return false;
+                }
+
+                // Nothing was paid, so an unpaid record goes with the account.
+                // An approved one stays: that fee is real revenue.
+                if ($registration?->status === 'pending') {
+                    $registration->delete();
+                }
+
+                // Log out the user everywhere before removing
+                $locked->tokens()->delete();
+
+                return (bool) $locked->delete();
+            });
+
+            if (!$deleted) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'This user was just approved or already deleted.'
+                ], 409);
+            }
 
             // Their valid ID goes with the account
             ValidIdFiles::delete($validIdPath);

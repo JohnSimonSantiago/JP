@@ -1579,6 +1579,11 @@ export default {
     async mounted() {
         // Pages that change the wallet (order / cancel order) send the new balance here
         window.addEventListener("coins-changed", this.onCoinsChanged);
+        // User Management: refresh the badge right after approve / delete
+        window.addEventListener(
+            "approvals-changed",
+            this.fetchPendingApprovalCount,
+        );
         await this.checkAuth();
         document.addEventListener("click", this.handleClickOutside);
     },
@@ -1587,6 +1592,10 @@ export default {
         this.stopNotificationPolling();
         document.removeEventListener("click", this.handleClickOutside);
         window.removeEventListener("coins-changed", this.onCoinsChanged);
+        window.removeEventListener(
+            "approvals-changed",
+            this.fetchPendingApprovalCount,
+        );
     },
 };
 </script>

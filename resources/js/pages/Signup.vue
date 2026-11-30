@@ -58,9 +58,16 @@
                                 <p
                                     class="text-xs sm:text-sm text-blue-700 dark:text-blue-300"
                                 >
-                                    <strong>Please note:</strong> After creating
-                                    your account, please wait for admin approval
-                                    before you can access the system.
+                                    <strong>Please note:</strong>
+                                    <template v-if="feeRequired">
+                                        You can log in once your payment and ID
+                                        are approved.
+                                    </template>
+                                    <template v-else>
+                                        After creating your account, please wait
+                                        for admin approval before you can access
+                                        the system.
+                                    </template>
                                 </p>
                             </div>
                         </div>
@@ -373,7 +380,11 @@ export default {
             validId: null,
             validIdName: "",
             submitting: false,
+            feeRequired: false, // registration fee is ON
         };
+    },
+    mounted() {
+        this.fetchFeeInfo();
     },
     computed: {
         usernameError() {
@@ -399,6 +410,15 @@ export default {
         },
     },
     methods: {
+        async fetchFeeInfo() {
+            try {
+                const { data } = await axios.get("/api/registration-info");
+                this.feeRequired = !!data.fee_enabled;
+            } catch (e) {
+                // Signing up still works: the success message says the exact fee
+            }
+        },
+
         async onFileChange(e) {
             const file = e.target.files[0];
             if (!file) return;
@@ -483,9 +503,10 @@ export default {
                 .post("/signup", data, {
                     headers: { "Content-Type": "multipart/form-data" },
                 })
-                .then(() => {
+                .then(({ data }) => {
                     alert(
-                        "Account created successfully! Please wait for admin approval before you can access the system.",
+                        data.message ||
+                            "Account created successfully! Please wait for admin approval before you can access the system.",
                     );
                     this.$router.push("/");
                 })

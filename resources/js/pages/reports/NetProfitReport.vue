@@ -68,6 +68,10 @@
                                 <span class="text-gray-600">Memberships <span class="text-xs text-gray-400">(paid; gifts are ₱0)</span></span>
                                 <span class="tabular-nums">{{ money(data.revenue.memberships) }}</span>
                             </div>
+                            <div class="flex justify-between px-3 py-2">
+                                <span class="text-gray-600">Registration fees <span class="text-xs text-gray-400">(paid; waived are ₱0)</span></span>
+                                <span class="tabular-nums">{{ money(data.revenue.registrations) }}</span>
+                            </div>
                             <div class="flex justify-between px-3 py-2 font-semibold bg-gray-50">
                                 <span>Revenue</span>
                                 <span class="tabular-nums text-green-700">{{ money(data.revenue.total) }}</span>
@@ -117,7 +121,7 @@
 
                 <p class="text-xs text-gray-400 mt-4">
                     Revenue counts real money only: lounge bills, buy time paid in cash or GCash, and
-                    paid memberships (on their approval day). Buy time paid with Coins isn't new money,
+                    paid memberships and registration fees (on their approval day). Buy time paid with Coins isn't new money,
                     so it's left out. Costs are expenses plus shop payouts on the day they're paid out.
                 </p>
             </div>

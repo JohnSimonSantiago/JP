@@ -56,10 +56,10 @@
                 <div class="bg-gray-50 rounded-lg p-3">
                     <p class="text-xs text-gray-400">Combined revenue</p>
                     <p class="text-lg font-bold text-gray-800">
-                        ₱{{ money(totalBuyRevenue + totalLoungeRevenue) }}
+                        ₱{{ money(combinedRevenue) }}
                     </p>
                     <p class="text-xs text-gray-400 mt-0.5">
-                        ₱{{ money(avgBuyRevenue + avgLoungeRevenue) }} / day
+                        ₱{{ money(combinedRevenue / dayCount) }} / day
                     </p>
                     <div class="mt-2 pt-2 border-t border-gray-200 space-y-0.5">
                         <div class="flex justify-between text-xs">
@@ -72,6 +72,12 @@
                             <span class="text-indigo-600">Buy time</span>
                             <span class="text-gray-600">
                                 ₱{{ money(totalBuyRevenue) }}
+                            </span>
+                        </div>
+                        <div class="flex justify-between text-xs">
+                            <span class="text-amber-600">Registrations</span>
+                            <span class="text-gray-600">
+                                ₱{{ money(reg.revenue) }}
                             </span>
                         </div>
                         <div
@@ -112,6 +118,47 @@
                     </p>
                     <p class="text-xs text-gray-400 mt-0.5">
                         {{ paidSessions.length }} paid visits
+                    </p>
+                </div>
+            </div>
+
+            <!-- Registrations (signup fee) -->
+            <p class="text-sm font-medium text-gray-600 mb-2">Registrations</p>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+                <div class="bg-amber-50 rounded-lg p-3">
+                    <p class="text-xs text-amber-600">Registration revenue</p>
+                    <p class="text-lg font-bold text-amber-700">
+                        ₱{{ money(reg.revenue) }}
+                    </p>
+                    <p class="text-xs text-amber-600 mt-0.5">
+                        not part of Buy Time
+                    </p>
+                </div>
+                <div class="bg-gray-50 rounded-lg p-3">
+                    <p class="text-xs text-gray-400">New registrations</p>
+                    <p class="text-lg font-bold text-gray-800">
+                        {{ reg.approved }}
+                        <span
+                            v-if="reg.waived > 0"
+                            class="text-xs font-normal text-gray-400"
+                        >
+                            ({{ reg.waived }} waived)
+                        </span>
+                    </p>
+                    <p class="text-xs text-gray-400 mt-0.5">
+                        {{ reg.pending }} pending right now
+                    </p>
+                </div>
+                <div class="bg-gray-50 rounded-lg p-3">
+                    <p class="text-xs text-gray-400">Bonus Coins given</p>
+                    <p class="text-lg font-bold text-gray-800">
+                        <CoinAmount :value="reg.bonus_coins" />
+                    </p>
+                </div>
+                <div class="bg-gray-50 rounded-lg p-3">
+                    <p class="text-xs text-gray-400">Bonus time given</p>
+                    <p class="text-lg font-bold text-gray-800">
+                        {{ formatMinutes(reg.bonus_minutes) }}
                     </p>
                 </div>
             </div>
@@ -301,13 +348,24 @@
 
 <script>
 import axios from "axios";
+import CoinAmount from "@/components/CoinAmount.vue";
 import DateRangePicker from "@/components/DateRangePicker.vue";
+
+const NO_REGISTRATIONS = {
+    revenue: 0,
+    approved: 0,
+    waived: 0,
+    pending: 0,
+    bonus_coins: 0,
+    bonus_minutes: 0,
+    paid: [],
+};
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export default {
     name: "GeneralReport",
-    components: { DateRangePicker },
+    components: { CoinAmount, DateRangePicker },
     data() {
         return {
             loading: false,
@@ -316,11 +374,16 @@ export default {
             to: null,
             purchases: [],
             sessions: [],
+            reg: NO_REGISTRATIONS, // signup fees, by approval day
         };
     },
     computed: {
         hasData() {
-            return this.purchases.length > 0 || this.sessions.length > 0;
+            return (
+                this.purchases.length > 0 ||
+                this.sessions.length > 0 ||
+                this.reg.paid.length > 0
+            );
         },
 
         // Every calendar day in the range (capped at today), so empty days count toward averages
@@ -334,6 +397,7 @@ export default {
                 const dates = [
                     ...this.purchases.map((p) => this.dayKey(p.created_at)),
                     ...this.sessions.map((s) => this.dayKey(s.checked_out_at)),
+                    ...this.reg.paid.map((r) => this.dayKey(r.approved_at)),
                 ];
                 if (!dates.length) return [];
                 start = dates.sort()[0];
@@ -351,6 +415,14 @@ export default {
         },
         dayCount() {
             return this.days.length || 1;
+        },
+
+        combinedRevenue() {
+            return (
+                this.totalBuyRevenue +
+                this.totalLoungeRevenue +
+                this.reg.revenue
+            );
         },
 
         // ── Buy time ──
@@ -428,7 +500,13 @@ export default {
             const map = {};
             this.days.forEach(
                 (d) =>
-                    (map[d] = { buy: 0, buyMinutes: 0, lounge: 0, visits: 0 }),
+                    (map[d] = {
+                        buy: 0,
+                        buyMinutes: 0,
+                        lounge: 0,
+                        visits: 0,
+                        reg: 0,
+                    }),
             );
             this.purchases.forEach((p) => {
                 const d = this.dayKey(p.created_at);
@@ -444,11 +522,15 @@ export default {
                     map[d].visits += 1;
                 }
             });
+            this.reg.paid.forEach((r) => {
+                const d = this.dayKey(r.approved_at);
+                if (map[d]) map[d].reg += r.fee_amount;
+            });
             return map;
         },
         activeDays() {
             return Object.values(this.byDay).filter(
-                (d) => d.buy > 0 || d.visits > 0,
+                (d) => d.buy > 0 || d.visits > 0 || d.reg > 0,
             ).length;
         },
         bestBuyDay() {
@@ -463,7 +545,8 @@ export default {
             const counts = Array(7).fill(0);
             this.days.forEach((d) => {
                 const wd = new Date(d + "T00:00:00").getDay();
-                totals[wd] += this.byDay[d].buy + this.byDay[d].lounge;
+                totals[wd] +=
+                    this.byDay[d].buy + this.byDay[d].lounge + this.byDay[d].reg;
                 counts[wd] += 1;
             });
             let best = null;
@@ -586,6 +669,12 @@ export default {
                         backgroundColor: "#6366f1",
                         borderRadius: 4,
                     },
+                    {
+                        label: "Registrations",
+                        data: this.days.map((d) => this.byDay[d].reg),
+                        backgroundColor: "#f59e0b",
+                        borderRadius: 4,
+                    },
                 ],
             };
         },
@@ -688,7 +777,7 @@ export default {
             this.error = null;
             try {
                 const params = { from, to };
-                const [buyRes, loungeRes] = await Promise.all([
+                const [buyRes, loungeRes, regRes] = await Promise.all([
                     axios.get("/api/lounge/consumable/history", {
                         params,
                         headers: this.headers(),
@@ -698,6 +787,10 @@ export default {
                         params: { ...params, date_by: "checkout" },
                         headers: this.headers(),
                     }),
+                    axios.get("/api/admin/reports/registrations", {
+                        params,
+                        headers: this.headers(),
+                    }),
                 ]);
                 this.purchases = buyRes.data.success
                     ? buyRes.data.purchases
@@ -705,6 +798,7 @@ export default {
                 this.sessions = loungeRes.data.success
                     ? loungeRes.data.sessions
                     : [];
+                this.reg = regRes.data.success ? regRes.data : NO_REGISTRATIONS;
             } catch (e) {
                 console.error(e);
                 this.error = "Couldn't load the report. Try the range again.";

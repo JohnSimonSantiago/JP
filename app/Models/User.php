@@ -70,6 +70,19 @@ class User extends Authenticatable
         return $this->hasMany(Membership::class);
     }
 
+    // Only for signups made while the registration fee was ON
+    public function registration()
+    {
+        return $this->hasOne(Registration::class);
+    }
+
+    // Signed up with a registration fee that isn't paid and approved yet.
+    // False for everyone else, including all accounts from before the fee.
+    public function hasUnpaidRegistration(): bool
+    {
+        return $this->registration()->where('status', '!=', 'approved')->exists();
+    }
+
     public function trades()
     {
         return $this->hasMany(Trade::class, 'sender_id');

@@ -9,6 +9,7 @@ use App\Models\LoungeSession;
 use App\Models\Membership;
 use App\Models\Payout;
 use App\Models\Purchase;
+use App\Models\Registration;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 //   buy time      consumable_purchases.amount, payment 'cash'   on created_at
 //                 (cash or GCash; paid-with-Coins is NOT new money and is left out)
 //   memberships   memberships.amount_paid (gifted = 0)          on approved_at
+//   registrations registrations.fee_amount (approved, not waived) on approved_at
 // Costs (money out):
 //   expenses      expenses.amount (deleted ones left out)       on spent_at
 //   shop payouts  payouts.amount                                on created_at (the day paid out)
@@ -43,6 +45,7 @@ class NetProfitController extends Controller
             'lounge'      => [LoungeSession::where('status', 'completed'), 'checked_out_at', 'total_bill'],
             'buy_time'    => [ConsumablePurchase::where('payment_method', 'cash'), 'created_at', 'amount'],
             'memberships' => [Membership::whereNotNull('amount_paid'), 'approved_at', 'amount_paid'],
+            'registrations' => [Registration::paid(), 'approved_at', 'fee_amount'],
             'expenses'    => [Expense::query(), 'spent_at', 'amount'],
             'payouts'     => [Payout::query(), 'created_at', 'amount'],
         ];
@@ -58,7 +61,7 @@ class NetProfitController extends Controller
         foreach ($sources as $key => [$query, $col, $amount]) {
             $totals[$key] = (float) $inRange(clone $query, $col)->sum($amount);
         }
-        $revenue = $totals['lounge'] + $totals['buy_time'] + $totals['memberships'];
+        $revenue = $totals['lounge'] + $totals['buy_time'] + $totals['memberships'] + $totals['registrations'];
         $costs   = $totals['expenses'] + $totals['payouts'];
 
         // Chart buckets: by Manila day for up to ~2 months, by Manila month for longer / all time
@@ -82,7 +85,7 @@ class NetProfitController extends Controller
         ksort($buckets);
         $series = [];
         foreach ($buckets as $bucket => $v) {
-            $in  = ($v['lounge'] ?? 0) + ($v['buy_time'] ?? 0) + ($v['memberships'] ?? 0);
+            $in  = ($v['lounge'] ?? 0) + ($v['buy_time'] ?? 0) + ($v['memberships'] ?? 0) + ($v['registrations'] ?? 0);
             $out = ($v['expenses'] ?? 0) + ($v['payouts'] ?? 0);
             $series[] = ['bucket' => $bucket, 'revenue' => $in, 'costs' => $out, 'net' => $in - $out];
         }
@@ -118,6 +121,7 @@ class NetProfitController extends Controller
                 'lounge'      => $money($totals['lounge']),
                 'buy_time'    => $money($totals['buy_time']),
                 'memberships' => $money($totals['memberships']),
+                'registrations' => $money($totals['registrations']),
                 'total'       => $money($revenue),
             ],
             'costs'    => [
