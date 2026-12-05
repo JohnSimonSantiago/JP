@@ -36,9 +36,9 @@
                 >
                     <i class="pi pi-users mr-1"></i> Balances
                     <span
-                        v-if="balances.length"
+                        v-if="balanceTotal"
                         class="ml-1 text-xs text-gray-400"
-                        >({{ balances.length }})</span
+                        >({{ balanceTotal }})</span
                     >
                 </button>
             </div>
@@ -288,190 +288,210 @@
                         Members with Time
                     </h3>
                     <div class="flex items-center gap-3">
-                        <button
-                            @click="toggleSort"
-                            :class="
-                                sortAlphabetical
-                                    ? 'bg-indigo-600 text-white border-indigo-600'
-                                    : 'bg-white text-gray-600 border-gray-200'
-                            "
-                            class="flex items-center gap-1 px-2 py-1 rounded-md border text-xs font-medium transition-colors"
+                        <select
+                            v-model="balanceSort"
+                            @change="fetchBalances(true)"
+                            aria-label="Sort"
+                            class="border border-gray-200 rounded-lg px-3 py-2 text-sm font-medium text-gray-600 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300"
                         >
-                            <i class="pi pi-sort-alpha-down"></i>
-                            {{ sortAlphabetical ? "A → Z" : "Default" }}
-                        </button>
+                            <option value="recent">Recent first</option>
+                            <option value="balance">Lowest balance first</option>
+                            <option value="balance_desc">Highest balance first</option>
+                            <option value="name">A → Z</option>
+                        </select>
                         <button
-                            @click="fetchBalances"
-                            class="text-xs text-indigo-600 hover:underline"
+                            @click="fetchBalances(true)"
+                            class="text-sm text-indigo-600 hover:underline px-2 py-2"
                         >
                             <i class="pi pi-refresh mr-1"></i> Refresh
                         </button>
                     </div>
                 </div>
 
+                <!-- Everyone (not just this page) -->
+                <div class="grid grid-cols-2 gap-3 mb-4">
+                    <div class="bg-indigo-50 rounded-lg p-3">
+                        <p class="text-xs text-indigo-400">
+                            Total Time Outstanding
+                        </p>
+                        <p class="text-lg font-bold text-indigo-700">
+                            {{ formatMinutes(totalMinutes) }}
+                        </p>
+                    </div>
+                    <div class="bg-red-50 rounded-lg p-3">
+                        <p class="text-xs text-red-400">
+                            Members Over Balance
+                        </p>
+                        <p class="text-lg font-bold text-red-600">
+                            {{ owingCount }}
+                        </p>
+                    </div>
+                </div>
+
+                <input
+                    v-model="balanceSearch"
+                    type="text"
+                    placeholder="Search by name or username..."
+                    class="w-full mb-3 border border-gray-200 rounded-lg px-3 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                    @input="onBalanceSearch"
+                />
+                <div class="flex flex-wrap items-center gap-2 mb-3">
+                    <button
+                        v-for="f in balanceFilters"
+                        :key="f.key"
+                        @click="setBalanceFilter(f.key)"
+                        class="px-4 py-2 rounded-full border text-sm font-medium transition-colors"
+                        :class="
+                            balanceFilter === f.key
+                                ? 'bg-indigo-600 border-indigo-600 text-white'
+                                : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+                        "
+                    >
+                        {{ f.label }}
+                    </button>
+                    <span
+                        v-if="!balanceError && balanceTotal > 0"
+                        class="ml-auto text-xs text-gray-400"
+                    >
+                        Showing {{ balances.length }} of {{ balanceTotal }}
+                    </span>
+                </div>
+
+                <p
+                    v-if="balanceError"
+                    class="text-center py-6 text-red-500 text-sm"
+                >
+                    {{ balanceError }}
+                    <button
+                        @click="fetchBalances(true)"
+                        class="underline font-medium ml-1"
+                    >
+                        Try again
+                    </button>
+                </p>
                 <div
-                    v-if="loadingBalances"
+                    v-else-if="loadingBalances && balances.length === 0"
                     class="text-center py-6 text-gray-400"
                 >
                     <i class="pi pi-spin pi-spinner"></i>
                 </div>
-
                 <div
                     v-else-if="balances.length === 0"
                     class="text-center py-6 text-gray-400 text-sm"
                 >
-                    No members with a balance.
+                    No members found
                 </div>
 
-                <div v-else>
-                    <!-- Summary -->
-                    <div class="grid grid-cols-2 gap-3 mb-4">
-                        <div class="bg-indigo-50 rounded-lg p-3">
-                            <p class="text-xs text-indigo-400">
-                                Total Time Outstanding
-                            </p>
-                            <p class="text-lg font-bold text-indigo-700">
-                                {{ formatMinutes(totalMinutes) }}
-                            </p>
-                        </div>
-                        <div class="bg-red-50 rounded-lg p-3">
-                            <p class="text-xs text-red-400">
-                                Members Over Balance
-                            </p>
-                            <p class="text-lg font-bold text-red-600">
-                                {{ owingCount }}
-                            </p>
-                        </div>
-                    </div>
-
-                    <input
-                        v-model="balanceSearch"
-                        type="text"
-                        placeholder="Search by name or username..."
-                        class="w-full mb-3 border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
-                    />
-                    <div class="flex gap-2">
-                        <div ref="balancesList" class="flex-1 space-y-1">
-                            <div
-                                v-for="u in filteredBalances"
-                                :key="u.id"
-                                :data-letter="
-                                    (u.name || '').charAt(0).toUpperCase()
-                                "
+                <div v-else class="space-y-1">
+                        <div
+                            v-for="u in balances"
+                            :key="u.id"
+                        >
+                            <button
+                                @click="selectFromBalances(u)"
+                                class="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-gray-50 text-left transition-colors"
                             >
-                                <button
-                                    @click="selectFromBalances(u)"
-                                    class="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-gray-50 text-left transition-colors"
-                                >
-                                    <div>
-                                        <p
-                                            class="text-sm font-medium text-gray-800"
-                                        >
-                                            {{ u.name }}
-                                        </p>
-                                        <p class="text-xs text-gray-400">
-                                            @{{ u.username }}
-                                        </p>
-                                    </div>
-                                    <div class="flex items-center gap-2">
-                                        <span
-                                            class="text-xs font-semibold px-2 py-0.5 rounded-full"
-                                            :class="
-                                                u.consumable_minutes < 0
-                                                    ? 'bg-red-50 text-red-600'
-                                                    : 'bg-green-50 text-green-600'
-                                            "
-                                        >
-                                            {{
-                                                formatMinutes(
-                                                    u.consumable_minutes,
-                                                )
-                                            }}
-                                        </span>
-                                        <i
-                                            @click.stop="openEdit(u)"
-                                            class="pi pi-pencil text-gray-400 hover:text-indigo-600 text-sm"
-                                        ></i>
-                                    </div>
-                                </button>
+                                <div>
+                                    <p
+                                        class="text-sm font-medium text-gray-800"
+                                    >
+                                        {{ u.name }}
+                                    </p>
+                                    <p class="text-xs text-gray-400">
+                                        @{{ u.username }}
+                                    </p>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <span
+                                        class="text-xs font-semibold px-2 py-0.5 rounded-full"
+                                        :class="
+                                            u.consumable_minutes < 0
+                                                ? 'bg-red-50 text-red-600'
+                                                : 'bg-green-50 text-green-600'
+                                        "
+                                    >
+                                        {{
+                                            formatMinutes(
+                                                u.consumable_minutes,
+                                            )
+                                        }}
+                                    </span>
+                                    <i
+                                        @click.stop="openEdit(u)"
+                                        class="pi pi-pencil text-gray-400 hover:text-indigo-600 text-sm"
+                                    ></i>
+                                </div>
+                            </button>
 
-                                <!-- Inline overwrite panel -->
-                                <div
-                                    v-if="editingId === u.id"
-                                    class="bg-indigo-50 rounded-lg p-3 mt-1 mb-2"
-                                >
-                                    <p class="text-xs text-indigo-500 mb-2">
-                                        Set exact balance for
-                                        <strong>{{ u.name }}</strong>
-                                    </p>
-                                    <div class="flex items-center gap-2 mb-2">
-                                        <div class="flex-1">
-                                            <label class="text-xs text-gray-500"
-                                                >Hours</label
-                                            >
-                                            <input
-                                                v-model.number="editHours"
-                                                type="number"
-                                                class="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
-                                            />
-                                        </div>
-                                        <div class="flex-1">
-                                            <label class="text-xs text-gray-500"
-                                                >Minutes</label
-                                            >
-                                            <input
-                                                v-model.number="editMinutes"
-                                                type="number"
-                                                class="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
-                                            />
-                                        </div>
-                                    </div>
-                                    <p class="text-xs text-indigo-600 mb-2">
-                                        New balance:
-                                        <strong>{{
-                                            formatMinutes(editTotalMinutes)
-                                        }}</strong>
-                                    </p>
-                                    <div class="flex gap-2">
-                                        <button
-                                            @click="saveOverwrite(u)"
-                                            :disabled="savingEdit"
-                                            class="flex-1 bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-300 text-white text-sm font-medium py-1.5 rounded-lg"
+                            <!-- Inline overwrite panel -->
+                            <div
+                                v-if="editingId === u.id"
+                                class="bg-indigo-50 rounded-lg p-3 mt-1 mb-2"
+                            >
+                                <p class="text-xs text-indigo-500 mb-2">
+                                    Set exact balance for
+                                    <strong>{{ u.name }}</strong>
+                                </p>
+                                <div class="flex items-center gap-2 mb-2">
+                                    <div class="flex-1">
+                                        <label class="text-xs text-gray-500"
+                                            >Hours</label
                                         >
-                                            {{
-                                                savingEdit
-                                                    ? "Saving..."
-                                                    : "Save"
-                                            }}
-                                        </button>
-                                        <button
-                                            @click="cancelEdit"
-                                            class="px-4 bg-white border border-gray-200 text-gray-600 text-sm rounded-lg hover:bg-gray-50"
-                                        >
-                                            Cancel
-                                        </button>
+                                        <input
+                                            v-model.number="editHours"
+                                            type="number"
+                                            class="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                                        />
                                     </div>
+                                    <div class="flex-1">
+                                        <label class="text-xs text-gray-500"
+                                            >Minutes</label
+                                        >
+                                        <input
+                                            v-model.number="editMinutes"
+                                            type="number"
+                                            class="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                                        />
+                                    </div>
+                                </div>
+                                <p class="text-xs text-indigo-600 mb-2">
+                                    New balance:
+                                    <strong>{{
+                                        formatMinutes(editTotalMinutes)
+                                    }}</strong>
+                                </p>
+                                <div class="flex gap-2">
+                                    <button
+                                        @click="saveOverwrite(u)"
+                                        :disabled="savingEdit"
+                                        class="flex-1 bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-300 text-white text-sm font-medium py-1.5 rounded-lg"
+                                    >
+                                        {{
+                                            savingEdit
+                                                ? "Saving..."
+                                                : "Save"
+                                        }}
+                                    </button>
+                                    <button
+                                        @click="cancelEdit"
+                                        class="px-4 bg-white border border-gray-200 text-gray-600 text-sm rounded-lg hover:bg-gray-50"
+                                    >
+                                        Cancel
+                                    </button>
                                 </div>
                             </div>
                         </div>
-                        <div class="flex flex-col text-base leading-snug">
-                            <button
-                                v-for="L in alphabet"
-                                :key="L"
-                                @click="scrollToLetter(L)"
-                                :disabled="!availableLetters.has(L)"
-                                :class="
-                                    availableLetters.has(L)
-                                        ? 'text-indigo-600 hover:font-bold'
-                                        : 'text-gray-300 cursor-default'
-                                "
-                                class="px-1"
-                            >
-                                {{ L }}
-                            </button>
-                        </div>
-                    </div>
                 </div>
+
+                <button
+                    v-if="!balanceError && balancePage < balanceLastPage"
+                    @click="fetchBalances(false)"
+                    :disabled="loadingBalances"
+                    class="mt-3 w-full flex items-center justify-center gap-2 py-3 rounded-lg border border-gray-200 text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-60"
+                >
+                    <i v-if="loadingBalances" class="pi pi-spin pi-spinner"></i>
+                    {{ loadingBalances ? "Loading..." : "Load More" }}
+                </button>
             </div>
 
             <!-- Purchase History -->
@@ -667,9 +687,18 @@ export default {
             totalAmount: 0,
             totalMinutesSold: 0,
 
-            sortAlphabetical: true,
             balanceSearch: "",
-            alphabet: "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split(""),
+            balanceFilter: "all", // all | negative | low
+            balanceFilters: [
+                { key: "all", label: "All" },
+                { key: "negative", label: "Negative" },
+                { key: "low", label: "Low (1h or less)" },
+            ],
+            balanceSort: "recent", // recent | balance (lowest first) | balance_desc | name
+            balancePage: 1,
+            balanceLastPage: 1,
+            balanceTotal: 0,
+            balanceError: null,
             activeTab: "buy",
             balances: [],
             totalMinutes: 0,
@@ -683,28 +712,11 @@ export default {
         };
     },
     computed: {
-        filteredBalances() {
-            const q = this.balanceSearch.trim().toLowerCase();
-            if (!q) return this.balances;
-            return this.balances.filter(
-                (u) =>
-                    u.name?.toLowerCase().includes(q) ||
-                    u.username?.toLowerCase().includes(q),
-            );
-        },
         editTotalMinutes() {
             const h = Number(this.editHours) || 0;
             const m = Number(this.editMinutes) || 0;
             const sign = h < 0 || m < 0 ? -1 : 1;
             return sign * (Math.abs(h) * 60 + Math.abs(m));
-        },
-        availableLetters() {
-            const set = new Set();
-            this.balances.forEach((u) => {
-                const c = (u.name || "").charAt(0).toUpperCase();
-                if (c >= "A" && c <= "Z") set.add(c);
-            });
-            return set;
         },
         computedPrice() {
             const blocks = Math.floor(this.hours / 3);
@@ -730,22 +742,57 @@ export default {
         },
     },
     methods: {
-        async fetchBalances() {
+        // reset = start again at page 1; otherwise add the next page.
+        // The totals at the top are for everyone, whatever the search or filter.
+        async fetchBalances(reset = true) {
+            const requestNo = (this._balanceReq = (this._balanceReq || 0) + 1);
             this.loadingBalances = true;
+            this.balanceError = null;
             try {
                 const response = await axios.get(
                     "/api/lounge/consumable/balances",
+                    {
+                        params: {
+                            page: reset ? 1 : this.balancePage + 1,
+                            search: this.balanceSearch.trim() || null,
+                            filter: this.balanceFilter,
+                            sort: this.balanceSort,
+                        },
+                    },
                 );
-                if (response.data.success) {
-                    this.balances = this.applySort(response.data.users);
-                    this.totalMinutes = response.data.total_minutes;
-                    this.owingCount = response.data.owing_count;
-                }
+                if (requestNo !== this._balanceReq) return; // a newer request won
+                const d = response.data;
+                const known = new Set(reset ? [] : this.balances.map((u) => u.id));
+                // The list can shift while paging (someone just timed in): skip repeats
+                this.balances = (reset ? [] : this.balances).concat(
+                    d.users.filter((u) => !known.has(u.id)),
+                );
+                this.balancePage = d.pagination.current_page;
+                this.balanceLastPage = d.pagination.last_page;
+                this.balanceTotal = d.pagination.total;
+                this.totalMinutes = d.total_minutes;
+                this.owingCount = d.owing_count;
             } catch (error) {
-                console.error("Failed to fetch balances:", error);
+                if (requestNo !== this._balanceReq) return;
+                console.error("Failed to fetch balances:", error.message);
+                this.balanceError = "Couldn't load the balances.";
             } finally {
-                this.loadingBalances = false;
+                if (requestNo === this._balanceReq) this.loadingBalances = false;
             }
+        },
+
+        onBalanceSearch() {
+            clearTimeout(this._balanceSearchTimer);
+            this._balanceSearchTimer = setTimeout(
+                () => this.fetchBalances(true),
+                300,
+            );
+        },
+
+        setBalanceFilter(key) {
+            if (this.balanceFilter === key) return;
+            this.balanceFilter = key;
+            this.fetchBalances(true);
         },
 
         openEdit(u) {
@@ -781,7 +828,7 @@ export default {
                         detail: response.data.message,
                     });
                     this.cancelEdit();
-                    this.fetchBalances();
+                    this.fetchBalances(true);
                 }
             } catch (error) {
                 this.$toast?.add({
@@ -795,14 +842,9 @@ export default {
             }
         },
 
-        toggleSort() {
-            this.sortAlphabetical = !this.sortAlphabetical;
-            this.balances = this.applySort(this.balances);
-        },
-
         switchToBalances() {
             this.activeTab = "balances";
-            if (this.balances.length === 0) this.fetchBalances();
+            if (this.balances.length === 0) this.fetchBalances(true);
         },
 
         selectFromBalances(u) {
@@ -930,28 +972,6 @@ export default {
             this.search = "";
         },
 
-        scrollToLetter(letter) {
-            if (!this.availableLetters.has(letter)) return;
-            this.$nextTick(() => {
-                const container = this.$refs.balancesList;
-                const target = container?.querySelector(
-                    `[data-letter="${letter}"]`,
-                );
-                if (target)
-                    target.scrollIntoView({
-                        behavior: "smooth",
-                        block: "start",
-                    });
-            });
-        },
-
-        applySort(list) {
-            if (!this.sortAlphabetical) return list;
-            return [...list].sort((a, b) =>
-                (a.name || "").localeCompare(b.name || ""),
-            );
-        },
-
         formatMinutes(mins) {
             const sign = mins < 0 ? "-" : "";
             const abs = Math.abs(mins);
@@ -1000,7 +1020,7 @@ export default {
 
                     this.hours = 3;
                     this.fetchHistory();
-                    if (this.balances.length) this.fetchBalances();
+                    if (this.balances.length) this.fetchBalances(true);
                 }
             } catch (error) {
                 this.errorMessage =

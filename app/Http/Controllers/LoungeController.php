@@ -187,20 +187,75 @@ class LoungeController extends Controller
         ]);
     }
 
+    // Level 1 members with time (balance not 0).
+    // Without ?page / ?per_page: the old full list (the mobile app uses it).
+    // With them: 20 per page, ?search= (name or username), ?filter=all|negative|low
+    // (low = 1 to 60 minutes left), ?sort=recent (last time-in or time bought) | name
+    // | balance (lowest first) | balance_desc (highest first).
+    // total_minutes / owing_count are always for everyone, whatever the filters.
     public function consumableBalances(Request $request)
     {
-        $users = User::notKiosk()->where('level', 1)
-            ->where('consumable_minutes', '!=', 0)
-            ->select('id', 'name', 'username', 'cash', 'consumable_minutes')
-            ->orderBy('consumable_minutes', 'asc')
-            ->get();
+        $base = User::notKiosk()->where('level', 1)->where('consumable_minutes', '!=', 0);
+
+        $summary = [
+            'total_minutes' => (int) (clone $base)->where('consumable_minutes', '>', 0)->sum('consumable_minutes'),
+            'owing_count'   => (clone $base)->where('consumable_minutes', '<', 0)->count(),
+        ];
+
+        if (!$request->has('page') && !$request->has('per_page')) {
+            $users = (clone $base)
+                ->select('id', 'name', 'username', 'cash', 'consumable_minutes')
+                ->orderBy('consumable_minutes', 'asc')
+                ->get();
+
+            return response()->json(['success' => true, 'users' => $users] + $summary);
+        }
+
+        $request->validate([
+            'page'     => 'nullable|integer|min:1',
+            'per_page' => 'nullable|integer|min:1|max:100',
+            'search'   => 'nullable|string|max:100',
+            'filter'   => 'nullable|in:all,negative,low',
+            'sort'     => 'nullable|in:recent,name,balance,balance_desc',
+        ]);
+
+        $query = (clone $base)->select('id', 'name', 'username', 'cash', 'consumable_minutes')
+            ->selectSub(LoungeSession::selectRaw('MAX(checked_in_at)')->whereColumn('user_id', 'users.id'), 'last_time_in')
+            ->selectSub(ConsumablePurchase::selectRaw('MAX(created_at)')->whereColumn('user_id', 'users.id'), 'last_bought_at');
+
+        $search = trim((string) $request->search);
+        if ($search !== '') {
+            $like = '%' . addcslashes($search, '%_\\') . '%';
+            $query->where(fn ($q) => $q->where('name', 'like', $like)->orWhere('username', 'like', $like));
+        }
+
+        if ($request->filter === 'negative') {
+            $query->where('consumable_minutes', '<', 0);
+        } elseif ($request->filter === 'low') {
+            $query->whereBetween('consumable_minutes', [1, 60]);
+        }
+
+        if ($request->sort === 'name') {
+            $query->orderBy('name');
+        } elseif ($request->sort === 'balance') {
+            $query->orderBy('consumable_minutes');
+        } elseif ($request->sort === 'balance_desc') {
+            $query->orderByDesc('consumable_minutes');
+        } else {
+            // Most recently active first; members with no activity at all go last
+            $query->orderByRaw("GREATEST(COALESCE(last_time_in, '1970-01-01'), COALESCE(last_bought_at, '1970-01-01')) DESC");
+        }
+        $page = $query->orderByDesc('id')->paginate((int) $request->input('per_page', 20));
 
         return response()->json([
-            'success'        => true,
-            'users'          => $users,
-            'total_minutes'  => $users->where('consumable_minutes', '>', 0)->sum('consumable_minutes'),
-            'owing_count'    => $users->where('consumable_minutes', '<', 0)->count(),
-        ]);
+            'success'    => true,
+            'users'      => $page->items(),
+            'pagination' => [
+                'current_page' => $page->currentPage(),
+                'last_page'    => $page->lastPage(),
+                'total'        => $page->total(),
+            ],
+        ] + $summary);
     }
 
     public function consumableHistory(Request $request)
