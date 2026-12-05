@@ -77,6 +77,31 @@
                 </div>
             </div>
 
+            <!-- Who's inside right now (from the active sessions list, so it updates with it) -->
+            <div class="grid grid-cols-3 gap-2 sm:gap-4 mb-6">
+                <div
+                    v-for="c in insideCards"
+                    :key="c.label"
+                    class="bg-white rounded-xl shadow-sm border border-gray-100 p-3 sm:p-4 flex items-center gap-3"
+                >
+                    <div
+                        class="hidden sm:flex w-11 h-11 rounded-full items-center justify-center flex-shrink-0"
+                        :class="c.bg"
+                    >
+                        <i class="pi text-lg" :class="[c.icon, c.fg]"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-xs sm:text-sm text-gray-500 flex items-center gap-1.5 truncate">
+                            <i class="pi sm:hidden text-xs" :class="[c.icon, c.fg]"></i>
+                            {{ c.label }}
+                        </p>
+                        <p class="text-2xl sm:text-3xl font-bold leading-tight" :class="c.fg">
+                            {{ loadingSessions && activeSessions.length === 0 ? "—" : c.count }}
+                        </p>
+                    </div>
+                </div>
+            </div>
+
             <!-- RFID tap result -->
             <div
                 v-if="rfidStatus"
@@ -568,109 +593,6 @@
                                 placeholder="e.g. John Simon Santiago"
                                 class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
                             />
-                        </div>
-
-                        <!-- School (optional) — one value for the whole check-in event -->
-                        <div>
-                            <label
-                                class="block text-sm font-medium text-gray-700 mb-1"
-                                >School (optional)</label
-                            >
-                            <input
-                                v-model="checkInForm.school"
-                                type="text"
-                                placeholder="e.g. MMSU"
-                                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
-                            />
-                        </div>
-
-                        <!-- Duration / Open time (affects printed Time out only) -->
-                        <div>
-                            <label
-                                class="block text-sm font-medium text-gray-700 mb-1"
-                                >Duration</label
-                            >
-                            <div
-                                class="grid grid-cols-2 gap-2 mb-2 bg-gray-100 p-1 rounded-lg"
-                            >
-                                <button
-                                    type="button"
-                                    @click="checkInForm.open_time = true"
-                                    :class="
-                                        checkInForm.open_time
-                                            ? 'bg-white shadow-sm text-indigo-600'
-                                            : 'text-gray-500'
-                                    "
-                                    class="py-1.5 rounded-md text-sm font-medium transition-all"
-                                >
-                                    Open Time
-                                </button>
-                                <button
-                                    type="button"
-                                    @click="checkInForm.open_time = false"
-                                    :class="
-                                        !checkInForm.open_time
-                                            ? 'bg-white shadow-sm text-indigo-600'
-                                            : 'text-gray-500'
-                                    "
-                                    class="py-1.5 rounded-md text-sm font-medium transition-all"
-                                >
-                                    Set Time
-                                </button>
-                            </div>
-
-                            <div v-if="!checkInForm.open_time">
-                                <!-- Hour presets -->
-                                <div class="flex gap-2 mb-2">
-                                    <button
-                                        v-for="hr in [1, 2, 3]"
-                                        :key="hr"
-                                        type="button"
-                                        @click="
-                                            checkInForm.duration_minutes =
-                                                hr * 60
-                                        "
-                                        :class="
-                                            checkInForm.duration_minutes ===
-                                            hr * 60
-                                                ? 'border-indigo-400 bg-indigo-50 text-indigo-600'
-                                                : 'border-gray-200 text-gray-600'
-                                        "
-                                        class="flex-1 border rounded-lg py-1.5 text-sm font-medium transition-all"
-                                    >
-                                        {{ hr }}hr
-                                    </button>
-                                </div>
-
-                                <!-- ±30 min stepper -->
-                                <div
-                                    class="flex items-center justify-between bg-gray-50 rounded-lg px-3 py-2"
-                                >
-                                    <button
-                                        type="button"
-                                        @click="adjustDuration(-30)"
-                                        class="w-8 h-8 rounded-full bg-white border border-gray-200 text-gray-600 font-bold hover:bg-gray-100"
-                                    >
-                                        −
-                                    </button>
-                                    <span
-                                        class="text-sm font-semibold text-gray-700"
-                                    >
-                                        {{
-                                            formatDuration(
-                                                checkInForm.duration_minutes,
-                                            )
-                                        }}
-                                    </span>
-                                    <button
-                                        type="button"
-                                        @click="adjustDuration(30)"
-                                        class="w-8 h-8 rounded-full bg-white border border-gray-200 text-gray-600 font-bold hover:bg-gray-100"
-                                    >
-                                        +
-                                    </button>
-                                </div>
-                            </div>
                         </div>
 
                         <!-- Member search -->
@@ -1277,9 +1199,6 @@ export default {
                 user_id: null,
                 group_id: null,
                 billing_mode: "hourly",
-                school: "",
-                open_time: true, // true = no fixed end; false = use duration_minutes
-                duration_minutes: 60, // chosen length when not open time
             },
             pendingGroup: [], // queued people to check in together
             groupMode: false, // true when building a group
@@ -1332,6 +1251,21 @@ export default {
                 !!this.notEnough ||
                 !!this.movePicker
             );
+        },
+
+        // Counter cards: everyone timed in and not yet timed out
+        insideCards() {
+            const walkIns = this.activeSessions.filter(
+                (s) => s.customer_type === "walk_in",
+            ).length;
+            const members = this.activeSessions.filter(
+                (s) => s.customer_type === "member",
+            ).length;
+            return [
+                { label: "Walk-ins", count: walkIns, icon: "pi-user", fg: "text-amber-600", bg: "bg-amber-50" },
+                { label: "Members", count: members, icon: "pi-id-card", fg: "text-indigo-600", bg: "bg-indigo-50" },
+                { label: "Total inside", count: walkIns + members, icon: "pi-users", fg: "text-green-600", bg: "bg-green-50" },
+            ];
         },
 
         // Sessions with no group_id
@@ -1455,24 +1389,6 @@ export default {
 
         groupLabel(idx) {
             return String.fromCharCode(65 + idx); // 0 -> A, 1 -> B...
-        },
-
-        adjustDuration(delta) {
-            // Never below 30 min; cap at a sane 12 hours
-            const next = (this.checkInForm.duration_minutes || 0) + delta;
-            this.checkInForm.duration_minutes = Math.max(
-                30,
-                Math.min(next, 720),
-            );
-        },
-
-        formatDuration(mins) {
-            mins = mins || 0;
-            const h = Math.floor(mins / 60);
-            const m = mins % 60;
-            if (h && m) return `${h}h ${m}m`;
-            if (h) return `${h}h`;
-            return `${m}m`;
         },
 
         async fetchSessions(silent = false) {
@@ -1798,9 +1714,6 @@ export default {
                 user_id: null,
                 group_id: null,
                 billing_mode: "hourly",
-                school: "",
-                open_time: true,
-                duration_minutes: 60,
             };
             this.pendingGroup = [];
             this.groupMode = false;
@@ -1833,11 +1746,8 @@ export default {
             }
 
             // Snapshot info for the slip before we clear the form
-            const school = this.checkInForm.school;
             const groupId = this.checkInForm.group_id;
             const isGroup = people.length > 1;
-            const openTime = this.checkInForm.open_time;
-            const durationMinutes = this.checkInForm.duration_minutes;
 
             this.checkingIn = true;
             const done = []; // people the server accepted
@@ -1883,7 +1793,6 @@ export default {
                         {
                             ...person,
                             group_id: groupId,
-                            school: school,
                             receipt_number: cn,
                         },
                         { headers: this.headers() },
@@ -1893,14 +1802,7 @@ export default {
 
                 // Print the slip (one per event). Skipped when RECEIPTS_ENABLED is off;
                 // the CN number above is still reserved either way.
-                this.printCheckInSlip({
-                    people,
-                    school,
-                    isGroup,
-                    cn,
-                    openTime,
-                    durationMinutes,
-                });
+                this.printCheckInSlip({ people, isGroup, cn });
 
                 this.showCheckIn = false;
                 this._reservedCn = null; // this check-in event is done
@@ -1932,14 +1834,7 @@ export default {
         // ── Receipt printing ──
         // Opens a hidden 80mm window and prints one slip. Reusable for reprints.
         // Every print goes through here, so the switch in config/features.js covers all of them.
-        printCheckInSlip({
-            people,
-            school,
-            isGroup,
-            cn,
-            openTime,
-            durationMinutes,
-        }) {
+        printCheckInSlip({ people, isGroup, cn }) {
             if (!RECEIPTS_ENABLED) return; // receipts off: no pop-up, no print dialog
 
             const now = new Date();
@@ -1949,20 +1844,9 @@ export default {
                 minute: "2-digit",
             });
 
-            // Time out: computed clock time, or "OPEN TIME"
-            let timeOut;
-            let durationText;
-            if (openTime) {
-                timeOut = "OPEN TIME";
-                durationText = "Open Time";
-            } else {
-                const out = new Date(now.getTime() + durationMinutes * 60000);
-                timeOut = out.toLocaleTimeString("en-PH", {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                });
-                durationText = this.formatDuration(durationMinutes);
-            }
+            // Every time-in is open time (no set end time)
+            const timeOut = "OPEN TIME";
+            const durationText = "Open Time";
 
             const cnStr =
                 cn !== null ? "CN:" + String(cn).padStart(3, "0") : "CN:___";
@@ -2045,7 +1929,6 @@ export default {
   </div>
   <div class="row">Duration: ${esc(durationText)}</div>
   <div class="row">${nameBlock}</div>
-  <div class="row">School: ${esc(school || "-")}</div>
   <div class="row">Number of Members: ${esc(membersLine)}</div>
   <div class="row" style="margin-top:4mm">
     Signature: <span class="fill" style="min-width:35mm"></span>
