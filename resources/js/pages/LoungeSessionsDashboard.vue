@@ -372,6 +372,42 @@
                 </div>
             </div>
 
+            <!-- Money I took today (bills I timed out, Buy Time I sold for cash, fees I approved) -->
+            <div
+                class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 mb-6"
+            >
+                <div class="flex items-center justify-between gap-3 mb-3">
+                    <h3 class="font-semibold text-gray-700">
+                        <i class="pi pi-wallet text-green-600 mr-1"></i> My money today
+                    </h3>
+                    <span v-if="myCash" class="text-xl font-bold text-green-600">
+                        ₱{{ money(myCash.total) }}
+                    </span>
+                    <span v-else-if="myCashError" class="text-sm text-red-500">
+                        {{ myCashError }}
+                        <button @click="fetchMyCash" class="underline font-medium ml-1">Retry</button>
+                    </span>
+                </div>
+                <div class="grid grid-cols-3 gap-2 text-center">
+                    <div
+                        v-for="part in myCashParts"
+                        :key="part.label"
+                        class="bg-gray-50 rounded-lg p-2"
+                    >
+                        <p class="text-xs text-gray-400">{{ part.label }}</p>
+                        <p class="font-bold text-gray-800">
+                            {{ myCash ? "₱" + money(part.data.total) : "—" }}
+                        </p>
+                        <p v-if="myCash" class="text-xs text-gray-400">
+                            {{ part.data.count }}×
+                        </p>
+                    </div>
+                </div>
+                <p class="text-xs text-gray-400 mt-2">
+                    Cash and GCash you handled. Coins aren't money, so they're not included.
+                </p>
+            </div>
+
             <!-- Session History -->
             <div
                 class="bg-white rounded-xl shadow-sm border border-gray-100 p-5"
@@ -393,7 +429,13 @@
                             </span>
                         </span>
                     </div>
-                    <DateRangePicker @change="onRangeChange" />
+                    <!-- Staff only see today (the server enforces it too) -->
+                    <DateRangePicker v-if="isAdmin" @change="onRangeChange" />
+                    <span
+                        v-else
+                        class="px-3 py-1.5 rounded-lg bg-gray-100 text-sm font-medium text-gray-600"
+                        >Today</span
+                    >
                 </div>
 
                 <div
@@ -847,9 +889,9 @@
                             </div>
                         </div>
 
-                        <!-- Override toggle (paid sessions only) -->
+                        <!-- Override toggle (paid sessions only; admin only) -->
                         <div
-                            v-if="checkoutResult.computed_total > 0"
+                            v-if="isAdmin && checkoutResult.computed_total > 0"
                             class="mb-4"
                         >
                             <label
@@ -1217,6 +1259,14 @@ export default {
             overrideOn: false,
             overrideTotal: null,
 
+            // Who's using the page (hides admin-only parts; the server checks too)
+            isAdmin:
+                JSON.parse(localStorage.getItem("user") || "null")?.role === "admin",
+
+            // "My money today" card
+            myCash: null,
+            myCashError: null,
+
             // Scanners (RFID reader + T27H QR) — shared module, same as the kiosk screen.
             // scannerState is the module's reactive state: rfidConnected, scannerFocused, busy.
             scannerState: { rfidConnected: false, scannerFocused: false, busy: false },
@@ -1254,6 +1304,15 @@ export default {
         },
 
         // Counter cards: everyone timed in and not yet timed out
+        myCashParts() {
+            const c = this.myCash || {};
+            return [
+                { label: "Bills", data: c.lounge_bills || {} },
+                { label: "Buy time", data: c.buy_time || {} },
+                { label: "Fees", data: c.registration_fees || {} },
+            ];
+        },
+
         insideCards() {
             const walkIns = this.activeSessions.filter(
                 (s) => s.customer_type === "walk_in",
@@ -1333,7 +1392,10 @@ export default {
     },
 
     async mounted() {
-        // Session History loads by itself: the DateRangePicker fires "today" on open
+        // Admins: Session History loads when the DateRangePicker fires "today".
+        // Staff have no picker: the server always gives them today.
+        if (!this.isAdmin) this.fetchHistory();
+        this.fetchMyCash();
         await this.fetchSessions();
         this.tickInterval = setInterval(() => {
             this.tick++;
@@ -1409,6 +1471,30 @@ export default {
             this.fromDate = from;
             this.toDate = to;
             this.fetchHistory();
+        },
+
+        async fetchMyCash() {
+            const requestNo = (this._myCashReq = (this._myCashReq || 0) + 1);
+            try {
+                const res = await axios.get("/api/lounge/my-cash-today", {
+                    headers: this.headers(),
+                });
+                if (requestNo !== this._myCashReq) return;
+                this.myCash = res.data;
+                this.myCashError = null;
+            } catch (e) {
+                if (requestNo !== this._myCashReq) return;
+                console.error("my-cash-today:", e.message);
+                if (!this.myCash) this.myCashError = "Couldn't load.";
+            }
+        },
+
+        money(v) {
+            const n = Number(v) || 0;
+            return n.toLocaleString("en-PH", {
+                minimumFractionDigits: Number.isInteger(n) ? 0 : 2,
+                maximumFractionDigits: 2,
+            });
         },
 
         async fetchHistory(silent = false) {
@@ -2003,6 +2089,7 @@ export default {
         overridePayload() {
             const payload = {};
             if (
+                this.isAdmin &&
                 this.overrideOn &&
                 this.overrideTotal !== null &&
                 this.overrideTotal !== ""
@@ -2043,6 +2130,7 @@ export default {
                 }
                 this.showCheckOut = false;
                 this.checkoutResult = null;
+                this.fetchMyCash();
                 await this.fetchSessions();
                 await this.fetchHistory();
             } catch (e) {
@@ -2156,7 +2244,10 @@ export default {
             await this.fetchSessions(true);
             // Someone timed out (e.g. at the kiosk): bring the history up to date
             const now = new Set(this.activeSessions.map((s) => s.id));
-            if (before.some((id) => !now.has(id))) this.fetchHistory(true);
+            if (before.some((id) => !now.has(id))) {
+                this.fetchHistory(true);
+                this.fetchMyCash();
+            }
         },
 
         // How far below zero a consumable member already is (timed in negative)
@@ -2209,6 +2300,7 @@ export default {
                         { headers: this.headers() },
                     );
                     n.bought = true;
+                    this.fetchMyCash();
                 } catch (e) {
                     n.error = e.response?.data?.message || "Couldn't buy the time. Nothing was charged.";
                     n.busy = false;

@@ -263,13 +263,15 @@ class LoungeController extends Controller
         $query = ConsumablePurchase::with(['user:id,name', 'purchasedBy:id,name'])
             ->orderBy('created_at', 'desc');
 
+        [$from, $to] = $this->historyRange($request);
+
         // Timestamps are stored in UTC, but "a day" means a Manila calendar day
-        if ($request->from) {
-            $query->where('created_at', '>=', Carbon::parse($request->from, 'Asia/Manila')->startOfDay()->utc());
+        if ($from) {
+            $query->where('created_at', '>=', Carbon::parse($from, 'Asia/Manila')->startOfDay()->utc());
         }
 
-        if ($request->to) {
-            $query->where('created_at', '<=', Carbon::parse($request->to, 'Asia/Manila')->endOfDay()->utc());
+        if ($to) {
+            $query->where('created_at', '<=', Carbon::parse($to, 'Asia/Manila')->endOfDay()->utc());
         }
 
         $purchases = $query->get();
@@ -451,6 +453,14 @@ class LoungeController extends Controller
 
     public function checkOut(Request $request, $id)
     {
+        // Only the admin may change a bill ("0" counts as a change)
+        if ($request->filled('override_total') && !Auth::guard('sanctum')->user()?->isAdmin()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Only the admin can change the bill.',
+            ], 403);
+        }
+
         return $this->runCheckout(
             $id,
             $request->query('preview') === '1',
@@ -559,6 +569,7 @@ class LoungeController extends Controller
                     'checked_out_at' => $checkedOutAt,
                     'status'         => 'completed',
                     'total_bill'     => 0,
+                    'checked_out_by' => Auth::guard('sanctum')->id(),
                 ]);
                 continue;
             }
@@ -569,6 +580,7 @@ class LoungeController extends Controller
                 'checked_out_at' => $checkedOutAt,
                 'status'         => 'completed',
                 'total_bill'     => $share,
+                'checked_out_by' => Auth::guard('sanctum')->id(),
             ]);
         }
 
@@ -721,15 +733,17 @@ class LoungeController extends Controller
         // for the lounge dashboard history and the mobile app).
         $col = $request->query('date_by') === 'checkout' ? 'checked_out_at' : 'checked_in_at';
 
-        if ($request->from) {
-            $query->where($col, '>=', Carbon::parse($request->from, 'Asia/Manila')->startOfDay()->utc());
+        [$from, $to] = $this->historyRange($request);
+
+        if ($from) {
+            $query->where($col, '>=', Carbon::parse($from, 'Asia/Manila')->startOfDay()->utc());
         }
 
-        if ($request->to) {
-            $query->where($col, '<=', Carbon::parse($request->to, 'Asia/Manila')->endOfDay()->utc());
+        if ($to) {
+            $query->where($col, '<=', Carbon::parse($to, 'Asia/Manila')->endOfDay()->utc());
         }
 
-        if (!$request->from && !$request->to && $request->date) {
+        if (!$from && !$to && $request->date) {
             $query->where($col, '>=', Carbon::parse($request->date, 'Asia/Manila')->startOfDay()->utc())
                 ->where($col, '<=', Carbon::parse($request->date, 'Asia/Manila')->endOfDay()->utc());
         }
@@ -737,6 +751,19 @@ class LoungeController extends Controller
         $sessions = $query->get();
 
         return response()->json(['success' => true, 'sessions' => $sessions]);
+    }
+
+    // Which Manila days a history list may show. Staff: always today, whatever was sent
+    // (no dates would otherwise mean ALL history). Admins: the dates they asked for.
+    private function historyRange(Request $request): array
+    {
+        if (!Auth::guard('sanctum')->user()?->isAdmin()) {
+            $today = Carbon::now('Asia/Manila')->toDateString();
+
+            return [$today, $today];
+        }
+
+        return [$request->from, $request->to];
     }
 
     public function myActiveSession(Request $request)

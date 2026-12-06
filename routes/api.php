@@ -13,6 +13,7 @@ use App\Http\Controllers\AdminPricingController;
 use App\Http\Controllers\GalleryController;
 use App\Http\Controllers\PointShopController;
 use App\Http\Controllers\RegistrationController;
+use App\Http\Controllers\StaffApprovalController;
 use App\Http\Controllers\LoyaltyCardController;
 use App\Http\Controllers\AdminUserController;
 use App\Http\Controllers\MembershipController;
@@ -301,13 +302,19 @@ Route::get('/lounge/my-session', [LoungeController::class, 'myActiveSession']);
         Route::post('/scan/lookup', [LoungeController::class, 'scanLookup']); // RFID card or member QR, auto-detected
         Route::get('/consumable/search', [LoungeController::class, 'searchLevel1Users']);
         Route::post('/consumable/buy', [LoungeController::class, 'buyConsumableTime']);
-        Route::post('/consumable/overwrite', [LoungeController::class, 'overwriteConsumableBalance']);
+        Route::post('/consumable/overwrite', [LoungeController::class, 'overwriteConsumableBalance'])->middleware('admin'); // staff: no
         Route::get('/consumable/history', [LoungeController::class, 'consumableHistory']);
         Route::get('/consumable/balances', [LoungeController::class, 'consumableBalances']);
-        Route::get('/consumable/top-spenders', [LoungeController::class, 'consumableTopSpenders']);
-        // Kiosk screens (/lounge/display): staff pair a screen / un-pair all screens
+        Route::get('/consumable/top-spenders', [LoungeController::class, 'consumableTopSpenders'])->middleware('admin'); // staff: no
+        // Counter: approve new signups (no revoke/delete/waive) and today's own money
+        Route::get('/approvals', [StaffApprovalController::class, 'index']);
+        Route::get('/approvals/count', [StaffApprovalController::class, 'count']);
+        Route::get('/approvals/{user}/valid-id', [StaffApprovalController::class, 'validId'])->whereNumber('user');
+        Route::post('/approvals/{user}/approve', [StaffApprovalController::class, 'approve'])->whereNumber('user');
+        Route::get('/my-cash-today', [StaffApprovalController::class, 'myCashToday']);
+        // Kiosk screens (/lounge/display): staff pair a screen; only the admin un-pairs all
         Route::post('/kiosk/pair', [LoungeController::class, 'kioskPair']);
-        Route::post('/kiosk/revoke-all', [LoungeController::class, 'kioskRevokeAll']);
+        Route::post('/kiosk/revoke-all', [LoungeController::class, 'kioskRevokeAll'])->middleware('admin');
     });
 
     // The only lounge route a paired kiosk screen may use (plus staff/admin).

@@ -417,6 +417,7 @@
                                         }}
                                     </span>
                                     <i
+                                        v-if="isAdmin"
                                         @click.stop="openEdit(u)"
                                         class="pi pi-pencil text-gray-400 hover:text-indigo-600 text-sm"
                                     ></i>
@@ -425,7 +426,7 @@
 
                             <!-- Inline overwrite panel -->
                             <div
-                                v-if="editingId === u.id"
+                                v-if="isAdmin && editingId === u.id"
                                 class="bg-indigo-50 rounded-lg p-3 mt-1 mb-2"
                             >
                                 <p class="text-xs text-indigo-500 mb-2">
@@ -516,7 +517,13 @@
                             </span>
                         </span>
                     </div>
-                    <div class="flex items-center gap-2">
+                    <!-- Staff only see today (the server enforces it too) -->
+                    <span
+                        v-if="!isAdmin"
+                        class="px-3 py-1.5 rounded-lg bg-gray-100 text-sm font-medium text-gray-600"
+                        >Today</span
+                    >
+                    <div v-else class="flex items-center gap-2">
                         <select
                             v-model="rangePreset"
                             @change="applyPreset"
@@ -682,6 +689,9 @@ export default {
             toDate: null,
             todayDate: null,
             rangePreset: "today",
+            // Hides admin-only parts for staff; the server checks too
+            isAdmin:
+                JSON.parse(localStorage.getItem("user") || "null")?.role === "admin",
             totalCash: 0,
             totalBalance: 0,
             totalAmount: 0,
@@ -796,6 +806,7 @@ export default {
         },
 
         openEdit(u) {
+            if (!this.isAdmin) return;
             this.editingId = u.id;
             const abs = Math.abs(u.consumable_minutes);
             const sign = u.consumable_minutes < 0 ? -1 : 1;

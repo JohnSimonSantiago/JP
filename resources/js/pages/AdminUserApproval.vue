@@ -346,11 +346,7 @@
                                         class="inline-flex px-2 py-1 text-xs font-semibold rounded-full"
                                     >
                                         {{
-                                            user.role === "admin"
-                                                ? "Administrator"
-                                                : user.role === "shop_owner"
-                                                  ? "Shop Owner"
-                                                  : "User"
+                                            getRoleDisplayName(user.role)
                                         }}
                                     </span>
 
@@ -377,6 +373,9 @@
                                             <option value="user">User</option>
                                             <option value="shop_owner">
                                                 Shop Owner
+                                            </option>
+                                            <option value="staff">
+                                                Staff
                                             </option>
                                             <option value="admin">
                                                 Administrator
@@ -910,6 +909,7 @@ export default {
             const roleNames = {
                 admin: "Administrator",
                 shop_owner: "Shop Owner",
+                staff: "Staff",
                 user: "User",
             };
             return roleNames[role] || "User";
@@ -1155,6 +1155,7 @@ export default {
                 admin: "bg-purple-100 text-purple-800 dark:bg-purple-900/20 dark:text-purple-400",
                 shop_owner:
                     "bg-blue-100 text-blue-800 dark:bg-blue-900/20 dark:text-blue-400",
+                staff: "bg-amber-100 text-amber-800 dark:bg-amber-900/20 dark:text-amber-400",
                 user: "bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300",
             };
             return colors[role] || colors["user"];

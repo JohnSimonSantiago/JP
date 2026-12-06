@@ -23,6 +23,7 @@ import LoungeDisplay from "./pages/LoungeDisplay.vue"; // customer screen (2nd m
 import CoinsWheel from "./pages/CoinsWheel.vue";
 import Statistics from "@/pages/Statistics.vue";
 import AdminExpenses from "@/pages/AdminExpenses.vue";
+import StaffApprovals from "@/pages/StaffApprovals.vue";
 
 const requiresShopOwner = (to, from, next) => {
     // Get user from localStorage or your auth store
@@ -199,7 +200,7 @@ export const routes = [
         path: "/admin/lounge-buy-time",
         name: "lounge-buy-time",
         component: LoungeBuyTime,
-        beforeEnter: requiresAdmin,
+        beforeEnter: requiresStaffOrAdmin, // staff: no balance overwrite, history today only
     },
     {
         path: "/admin/statistics",
@@ -212,6 +213,12 @@ export const routes = [
         name: "admin-expenses",
         component: AdminExpenses,
         beforeEnter: requiresAdmin, // admin only (no staff yet)
+    },
+    {
+        path: "/lounge/approvals",
+        name: "staff-approvals",
+        component: StaffApprovals,
+        beforeEnter: requiresStaffOrAdmin,
     },
     {
         path: "/admin/coins",

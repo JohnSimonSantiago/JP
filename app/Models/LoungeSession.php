@@ -18,6 +18,7 @@ class LoungeSession extends Model
         'total_bill',
         'is_free',
         'checked_in_by',
+        'checked_out_by',
         'group_id',
         'billing_mode',
         'notified_thresholds',
@@ -39,5 +40,11 @@ class LoungeSession extends Model
     public function checkedInBy()
     {
         return $this->belongsTo(User::class, 'checked_in_by');
+    }
+
+    // Staff, admin or the kiosk account. Empty for older sessions or a deleted account.
+    public function checkedOutBy()
+    {
+        return $this->belongsTo(User::class, 'checked_out_by');
     }
 }

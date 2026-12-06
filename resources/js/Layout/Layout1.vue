@@ -838,7 +838,7 @@
 
                         <!-- Buy Consumable Time (Admin Only) -->
                         <router-link
-                            v-if="isAdmin"
+                            v-if="isAdmin || isStaff"
                             active-class="bg-indigo-50 text-indigo-700 border-r-2 border-indigo-600"
                             to="/admin/lounge-buy-time"
                             class="flex items-center gap-3 px-3 py-2 text-gray-700 rounded-lg hover:bg-indigo-50 hover:text-indigo-700 transition-all duration-200 group"
@@ -849,8 +849,35 @@
                             <span class="font-medium">Buy Time</span>
                             <span
                                 class="ml-auto px-2 py-0.5 text-xs bg-blue-100 text-blue-700 rounded-full"
-                                >Admin</span
+                                >{{ isAdmin ? "Admin" : "Staff" }}</span
                             >
+                        </router-link>
+
+                        <!-- Approvals (Staff only; admins use User Management) -->
+                        <router-link
+                            v-if="isStaff && !isAdmin"
+                            active-class="bg-indigo-50 text-indigo-700 border-r-2 border-indigo-600"
+                            to="/lounge/approvals"
+                            class="flex items-center gap-3 px-3 py-2 text-gray-700 rounded-lg hover:bg-indigo-50 hover:text-indigo-700 transition-all duration-200 group relative"
+                        >
+                            <i
+                                class="pi pi-user-plus text-lg group-hover:scale-110 transition-transform"
+                            ></i>
+                            <span class="font-medium">Approvals</span>
+                            <span
+                                class="ml-auto px-2 py-0.5 text-xs bg-blue-100 text-blue-700 rounded-full"
+                                >Staff</span
+                            >
+                            <div
+                                v-if="staffApprovalCount > 0"
+                                class="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center font-semibold animate-pulse"
+                            >
+                                {{
+                                    staffApprovalCount > 99
+                                        ? "99+"
+                                        : staffApprovalCount
+                                }}
+                            </div>
                         </router-link>
 
                         <!-- Coins Wheel (Admin Only) -->
@@ -1015,6 +1042,7 @@ export default {
             shopOrdersCount: 0,
             shopLoyaltyCount: 0,
             pendingApprovalCount: 0,
+            staffApprovalCount: 0, // staff: people waiting in Approvals
             pendingMembershipCount: 0,
 
             // Polling
@@ -1161,6 +1189,26 @@ export default {
                 console.error("Failed to fetch pending approval count:", error);
                 this.pendingApprovalCount = 0;
             }
+        },
+
+        async fetchStaffApprovalCount() {
+            if (!this.isStaff) return;
+            try {
+                const response = await axios.get("/api/lounge/approvals/count");
+                if (response.data.success) {
+                    this.staffApprovalCount = response.data.count;
+                }
+            } catch (error) {
+                console.error(
+                    "Failed to fetch approvals count:",
+                    error.message,
+                );
+            }
+        },
+
+        onApprovalsChanged() {
+            if (this.isAdmin) this.fetchPendingApprovalCount();
+            else this.fetchStaffApprovalCount();
         },
 
         async fetchPendingMembershipCount() {
@@ -1345,6 +1393,8 @@ export default {
                 if (this.isAdmin) {
                     promises.push(this.fetchPendingApprovalCount());
                     promises.push(this.fetchPendingMembershipCount());
+                } else if (this.isStaff) {
+                    promises.push(this.fetchStaffApprovalCount());
                 }
 
                 await Promise.all(promises);
@@ -1580,10 +1630,7 @@ export default {
         // Pages that change the wallet (order / cancel order) send the new balance here
         window.addEventListener("coins-changed", this.onCoinsChanged);
         // User Management: refresh the badge right after approve / delete
-        window.addEventListener(
-            "approvals-changed",
-            this.fetchPendingApprovalCount,
-        );
+        window.addEventListener("approvals-changed", this.onApprovalsChanged);
         await this.checkAuth();
         document.addEventListener("click", this.handleClickOutside);
     },
@@ -1594,7 +1641,7 @@ export default {
         window.removeEventListener("coins-changed", this.onCoinsChanged);
         window.removeEventListener(
             "approvals-changed",
-            this.fetchPendingApprovalCount,
+            this.onApprovalsChanged,
         );
     },
 };

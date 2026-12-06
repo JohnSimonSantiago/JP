@@ -273,8 +273,7 @@ export default {
                     );
                     console.log("✅ User role:", user.role);
 
-                    // Redirect to dashboard
-                    this.$router.push("/dashboard");
+                    this.$router.push(this.homeFor(user));
                 } else {
                     throw new Error("Login successful but no token received");
                 }
@@ -305,6 +304,11 @@ export default {
             }
         },
 
+        // Staff work at the counter; everyone else starts on the dashboard
+        homeFor(user) {
+            return user?.role === "staff" ? "/lounge" : "/dashboard";
+        },
+
         clearErrMsg() {
             this.errorMsg = "";
             this.errorType = "";
@@ -318,8 +322,9 @@ export default {
         if (token) {
             // Set the authorization header
             axios.defaults.headers.common["Authorization"] = `Bearer ${token}`;
-            // Redirect to dashboard if already logged in
-            this.$router.push("/dashboard");
+            // Already logged in: go to their home page
+            const user = JSON.parse(localStorage.getItem("user") || "null");
+            this.$router.push(this.homeFor(user));
         }
     },
 };

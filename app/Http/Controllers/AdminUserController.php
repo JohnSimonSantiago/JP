@@ -64,7 +64,7 @@ class AdminUserController extends Controller
         try {
             // Validate the role
             $request->validate([
-                'role' => ['required', Rule::in(['user', 'shop_owner', 'admin'])]
+                'role' => ['required', Rule::in(['user', 'shop_owner', 'staff', 'admin'])]
             ]);
 
             $currentUser = Auth::guard('sanctum')->user();
