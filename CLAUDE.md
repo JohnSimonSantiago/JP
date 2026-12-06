@@ -97,6 +97,12 @@ The Expo/React Native mobile app (LevelUpApp, a separate repo) uses this same La
 - The bonus is NOT a Buy Time sale: never write it to `consumable_purchases` or spins.
 - Revenue = `Registration::paid()` (approved, not waived) `fee_amount` on `approved_at`: its own line in the General report (`GET /admin/reports/registrations`) and Net Profit, never part of Buy Time.
 
+## Staff accounts
+- Role `staff` (admins set it in User Management). Staff work the counter: time in/out, buy time, approve signups (`/lounge/approvals`, `StaffApprovalController`), pair a kiosk. Login sends staff to `/lounge`.
+- Admin only, enforced on the server: set exact balance (`/lounge/consumable/overwrite`), bill override (`override_total` in check-out → 403), unpair all kiosks, top spenders, and everything under `/api/admin`. Session and Buy Time history for anyone who isn't admin is always today (Manila), whatever dates are sent (`LoungeController::historyRange()`).
+- Staff approvals: only people still waiting, ID viewable only while waiting, fee signups go through `RegistrationController::approve` with `waive_fee` false (staff can never waive). Revoked people also appear there (accepted).
+- Who did what: `lounge_sessions.checked_in_by` / `checked_out_by` and `consumable_purchases.purchased_by` are nullable with nullOnDelete, so deleting a staff account keeps the history. `GET /lounge/my-cash-today` = bills I timed out + Buy Time I sold for cash + fees I approved, today; Coins excluded.
+
 ## Cancelling Coins orders
 - `POST /api/my-purchases/{id}/cancel`: the buyer, only while pending (`Purchase::canBeCancelled()`). Refund = `price_paid` (per unit, after discounts, frozen) × `quantity`. Stock is NOT put back: it only drops on approval. Approve, reject and cancel all lock the order and re-check its status.
 
