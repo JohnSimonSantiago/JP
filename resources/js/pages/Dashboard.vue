@@ -98,7 +98,7 @@
                         >
                             <li>
                                 Outside food and drinks are welcome — no corkage
-                                fee.
+                                fee. Alcoholic drinks are not allowed.
                             </li>
                             <li>Vaping is not allowed.</li>
                             <li>
@@ -686,7 +686,7 @@ export default {
             axios.defaults.headers.common["Authorization"] = `Bearer ${token}`;
 
         try {
-            this.rulesSeen = localStorage.getItem("rules-seen-v1") === "1";
+            this.rulesSeen = localStorage.getItem("rules-seen-v2") === "1";
         } catch (e) {
             this.rulesSeen = true;
         }
@@ -746,7 +746,7 @@ export default {
             if (this.showRules && !this.rulesSeen) {
                 this.rulesSeen = true;
                 try {
-                    localStorage.setItem("rules-seen-v1", "1");
+                    localStorage.setItem("rules-seen-v2", "1");
                 } catch (e) {}
             }
         },

@@ -72,6 +72,7 @@
     ['icon' => '📅', 'text' => 'Reservations are only for Saturday and Sunday. Your spot is held for 15 minutes, then it goes to walk-ins.'],
     ['icon' => '👥', 'text' => 'Exclusive Booking: one room for a minimum of 16 people, requested at least 2 days ahead with the date and time.'],
     ['icon' => '📲', 'text' => 'Scan your QR at the kiosk to time in and time out.'],
+    ['icon' => '🍔', 'text' => 'Outside food and drinks are allowed, but no alcoholic drinks.'],
     ['icon' => '🎮', 'text' => 'Handle controllers and equipment with care.'],
     ['icon' => '🤝', 'text' => 'Respect other players — keep it fun for everyone.'],
   ];
