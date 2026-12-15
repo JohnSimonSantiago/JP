@@ -83,6 +83,15 @@
                                     }}
                                 </span>
                                 <div class="mt-1">{{ errorMsg }}</div>
+                                <!-- Right username, wrong password: no self-service reset, staff help -->
+                                <div
+                                    v-if="errorType === 'wrong_password'"
+                                    class="mt-2"
+                                >
+                                    Forgot your password? Please see our staff
+                                    at the Level Lounge counter to reset it.
+                                </div>
+                                <!-- Username not found: maybe they never signed up -->
                                 <div
                                     v-if="errorType === 'login_failed'"
                                     class="mt-2"
@@ -291,8 +300,11 @@ export default {
                     if (error.response.data.type === "approval_pending") {
                         this.errorType = "approval_pending";
                         this.feePending = !!error.response.data.fee_pending;
-                    } else if ([401, 404].includes(error.response.status)) {
-                        // Wrong password or unknown username
+                    } else if (error.response.status === 401) {
+                        // Wrong password for an existing username
+                        this.errorType = "wrong_password";
+                    } else if (error.response.status === 404) {
+                        // Unknown username
                         this.errorType = "login_failed";
                     }
                 } else {
