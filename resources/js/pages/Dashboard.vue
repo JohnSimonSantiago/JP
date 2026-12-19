@@ -206,8 +206,9 @@
                                 you don't use stays on your balance.
                             </li>
                             <li>
-                                Time is not refundable and cannot be transferred
-                                to another member.
+                                Time is non-refundable, non-transferable, and
+                                non-shareable. (Only the owner of the account can
+                                use the consumable time.)
                             </li>
                             <li>
                                 Your balance counts down for the whole time
@@ -686,7 +687,7 @@ export default {
             axios.defaults.headers.common["Authorization"] = `Bearer ${token}`;
 
         try {
-            this.rulesSeen = localStorage.getItem("rules-seen-v2") === "1";
+            this.rulesSeen = localStorage.getItem("rules-seen-v3") === "1";
         } catch (e) {
             this.rulesSeen = true;
         }
@@ -746,7 +747,7 @@ export default {
             if (this.showRules && !this.rulesSeen) {
                 this.rulesSeen = true;
                 try {
-                    localStorage.setItem("rules-seen-v2", "1");
+                    localStorage.setItem("rules-seen-v3", "1");
                 } catch (e) {}
             }
         },
